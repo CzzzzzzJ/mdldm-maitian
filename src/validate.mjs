@@ -2,14 +2,21 @@
 // 字段规则来自麦田发布助手的 lib/bundle.js，跟着插件一起更新。
 import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
 import { pluginDir } from './plugin.mjs';
+import { acfunUpgrade } from './acfun.mjs';
 
-export async function validateProject(dir) {
+export async function validateProject(dir, { omitAcfun = false } = {}) {
   const { validate, PLATFORMS, len } = await import(pathToFileURL(path.join(pluginDir(), 'lib', 'bundle.js')).href);
   const b = JSON.parse(fs.readFileSync(path.join(dir, 'publish.json'), 'utf8'));
+  if (omitAcfun && b.platforms?.acfun) {
+    const covers = b.platforms.acfun.covers || [];
+    delete b.platforms.acfun;
+    for (const key of covers) if (!Object.values(b.platforms).some(p => p?.covers?.includes(key)) && b.covers) delete b.covers[key];
+  }
   const files = new Set();
   const walk = (d) => fs.readdirSync(d).forEach(n => { const p = path.join(d, n); fs.statSync(p).isDirectory() ? walk(p) : files.add(path.relative(dir, p).split(path.sep).join('/')); });
   walk(dir);
   const { errors, warnings } = validate(b, files);
+  if (b.platforms?.acfun && !PLATFORMS?.acfun) warnings.push(acfunUpgrade);
   // moov 必须在文件头，否则小红书报「无视频流信息」、抖音不出表单
   if (b.video && files.has(b.video)) {
     try {

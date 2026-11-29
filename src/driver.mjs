@@ -61,6 +61,13 @@ export async function runBatch(project, batch, onState, onStall) {
     if (!j.running) return st;
   }
 }
+export async function supportsAcfun() {
+  if (mode === 'plugin') {
+    await bridge.ensureBridge();
+    return !!(await bridge.call({op:'ping'}, 8000))?.platforms?.includes('acfun');
+  }
+  return !!(await load()).pub.ADAPTERS?.acfun;
+}
 export async function checkLogin(ids) {
   if (mode === 'plugin') { const r = await bridge.panel('checkLogin', [ids], 120000); return r && r.ok ? r.result : {}; }
   const { pub } = await load(); const [ok, missing] = split(pub, ids);

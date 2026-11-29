@@ -3,8 +3,9 @@
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
+import { acfunEnabled } from './acfun.mjs';
 
-const names = { bilibili: 'B站', douyin: '抖音', xhs: '小红书' };
+const names = { bilibili: 'B站', douyin: '抖音', xhs: '小红书', acfun: 'A站' };
 const absolute = p => path.resolve(p.replace(/^~(?=\/|$)/, os.homedir()));
 export function accountTargets(cfg) {
   const list = cfg.bilibiliAccounts ?? [];
@@ -13,6 +14,7 @@ export function accountTargets(cfg) {
   const disabled = id => (cfg.disabled || []).includes(id) || (cfg.disabledPlatforms || []).includes(id) || (Array.isArray(cfg.enabledPlatforms) && !cfg.enabledPlatforms.includes(id));
   const targets = [], ids = new Set(), ports = new Set([defaultPort]), profiles = new Set([defaultProfile]), uids = new Set();
   for (const [platform, name] of Object.entries(names)) {
+    if (platform === 'acfun' && !acfunEnabled(cfg)) continue;
     if (disabled(platform)) continue;
     const base = { id: platform, platform, name, chromePort: defaultPort, chromeProfile: defaultProfile };
     if (platform !== 'bilibili') { targets.push(base); continue; }

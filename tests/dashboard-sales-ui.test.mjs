@@ -26,6 +26,22 @@ function pageContext() {
   return ctx;
 }
 
+test('A站仅在已启用时显示图标、粉丝数据和平台卡', async () => {
+  const {ctx,screen}=boardContext(), data=fixture(sales());
+  data.health.platforms=[];
+  data.followers=[{platform:'acfun',day:'2026-11-17',total:42}];
+  ctx.fetch=async()=>({ok:true,json:async()=>data});
+  await vm.runInContext('load()',ctx);
+  assert.doesNotMatch(screen.innerHTML,/platform-acfun\.png/);
+  data.health.platforms.push({id:'acfun',disabled:false});
+  await vm.runInContext('load()',ctx);
+  assert.match(screen.innerHTML,/platform-acfun\.png/);
+  assert.match(screen.innerHTML,/A站[\s\S]{0,150}>42</);
+  data.health.platforms[0].disabled=true;
+  await vm.runInContext('load()',ctx);
+  assert.doesNotMatch(screen.innerHTML,/platform-acfun\.png/);
+});
+
 test('dashboard displays canonical today, week and month values and five escaped order events', async () => {
   const {ctx,screen} = boardContext(), data=fixture(sales());
   ctx.fetch = async () => ({ok:true,json:async()=>data});

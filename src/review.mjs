@@ -1,8 +1,10 @@
 // 单期复盘（发布后第 1/3/7 天）和周报：只用麦田自己攒的数据（流量采样、每日流量、粉丝、站点）
 import { db, getMeta, episodes, getTasks, NAMES } from './db.mjs';
 import { SITE, matchesSiteData } from './site.mjs';
+import { config } from './feishu.mjs';
+import { acfunEnabled } from './acfun.mjs';
 
-const PL = ['bilibili', 'douyin', 'xhs', 'channels', 'kuaishou', 'youtube', 'x', 'instagram', 'threads', 'zsz'].filter(p => p !== 'zsz' || !SITE?.salesOnly);
+const PL = [...(acfunEnabled(config) ? ['acfun'] : []), 'bilibili', 'douyin', 'xhs', 'channels', 'kuaishou', 'youtube', 'x', 'instagram', 'threads', 'zsz'].filter(p => p !== 'zsz' || !SITE?.salesOnly);
 const DAY = 864e5;
 const fmt = (n) => n == null ? '–' : Math.round(n).toLocaleString('en-US');
 const pct = (a, b, d = 1) => b ? (a / b * 100).toFixed(d) + '%' : '–';

@@ -24,6 +24,7 @@ import * as drv from './driver.mjs';
 import { SITE } from './site.mjs';
 import { learnOn, learnUrl, GROUP_URL } from './learn.mjs';
 import { validateProject } from './validate.mjs';
+import { acfunEnabled, acfunLinkState, acfunUpgrade } from './acfun.mjs';
 import { STORE_URL, pluginInfo } from './plugin.mjs';
 import { xExisting, xSubmit, ytRows, ytSubmit, zszCourses, douyinTopics, igExisting, igSubmit, threadsExisting, threadsSubmit } from './checks.mjs';
 // 出错时附一次交流群和教程入口；每天最多一次，不刷屏（config.learnLinks = false 关掉）
@@ -65,12 +66,14 @@ const projectOf = (ep, pj) => ({ dir: path.relative(config.rootPath, ep.dir), da
 export const DISABLED = { has: (id) => (config.disabled || []).includes(id) };
 const ALL_IDS = ['bilibili', 'xhs', 'douyin', 'channels', 'youtube', 'x', 'instagram', 'threads', ...(config.batches?.flat().includes('kuaishou') ? ['kuaishou'] : []), ...(config.batches?.flat().includes('wechat') ? ['wechat'] : []), 'zsz'];
 // 每次都重算：知识站可能在系统页停用（SITE 热更新），停用的平台由 config.disabled 决定
-const canPublish = id => id !== 'zsz' || !SITE?.salesOnly;
+const canPublish = id => id === 'acfun' ? acfunEnabled(config) && !DISABLED.has(id) : id !== 'zsz' || !SITE?.salesOnly;
+if (acfunEnabled(config)) ALL_IDS.push('acfun');
 const ALL = () => ALL_IDS.filter(id => (id !== 'zsz' || SITE) && !DISABLED.has(id) && canPublish(id));   // 没配自有站点就不管 zsz；停用的不管
 const LOGIN_PAGES = { wechat: 'https://mp.weixin.qq.com/', bilibili: 'https://member.bilibili.com/platform/upload/video/frame', xhs: 'https://creator.xiaohongshu.com/publish/publish?source=official&target=video', douyin: 'https://creator.douyin.com/creator-micro/content/upload', channels: 'https://channels.weixin.qq.com/platform/post/create', kuaishou: 'https://cp.kuaishou.com/article/publish/video', youtube: 'https://studio.youtube.com/', x: 'https://x.com/home', instagram: 'https://www.instagram.com/', threads: 'https://www.threads.com/', get zsz() { return SITE ? SITE.admin : ''; } };
 
 // 上传批次：config.batches 里没写到的平台（比如新接入的 Threads）排在最后单独一批，避免被漏掉
 const BATCHES = () => { const b = config.batches || []; const rest = ALL_IDS.filter(id => !b.flat().includes(id)); return rest.length ? [...b, rest] : b; };
+LOGIN_PAGES.acfun = 'https://member.acfun.cn/upload-video';
 
 function table(eid) {
   return getTasks(eid).map(t => `${NAMES[t.platform] || t.platform}：${STATE_CN[t.state] || t.state}${t.detail ? `（${t.detail.slice(0, 80)}）` : ''}${t.url ? ` ${t.url}` : ''}`).join('\n');
@@ -80,9 +83,9 @@ async function runBatch(ep, pj, batch) {
   log(ep.id, batch.join(','), 'start-batch', drv.mode);
   const last = {};
   const onState = (s) => {
-    const state = mapState(s.status), tail = (s.logs || []).filter(l => l.kind === 'err').slice(-1)[0];
+    const state = s.id === 'acfun' && s.status === '需人工补齐' ? 'filled' : mapState(s.status), tail = (s.logs || []).filter(l => l.kind === 'err').slice(-1)[0];
     const detail = state === 'running' ? strip(s.status) : (state === 'filled' ? '' : (tail ? tail.msg : s.status));
-    last[s.id] = { state, tabId: s.tabId, logs: s.logs || [] };
+    last[s.id] = { state, tabId: s.tabId, logs: s.logs || [], review:s.review };
     if (setTask(ep.id, s.id, state, detail, { tabId: s.tabId })) {
       log(ep.id, s.id, 'state', `${s.status} ${detail}`);
       if (state === 'failed' || state === 'not_logged_in') notify(`❌ ${ep.name}\n${NAMES[s.id]}：${STATE_CN[state]}，${detail}${helpTip()}`);
@@ -100,6 +103,11 @@ async function after(ep, pj, id, res) {
   // 存档：提交前把填好的页面截一张图
   try { if (id !== 'zsz') { const dir = path.join(ep.dir, '发布档案'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, `${id}.jpg`), await drv.screenshot(res.tabId)); } } catch (e) { log(ep.id, id, 'screenshot-error', e.message); }
   try {
+    if (id === 'acfun') {
+      const notes = [...new Set(res.review || [])];
+      if (pj.schedule && !notes.some(n => n.includes('定时'))) notes.push('请在 A 站手动设置并核对定时');
+      setTask(ep.id, id, 'awaiting_user', notes.join('；') || '核对后由你点发布'); return;
+    }
     if (id === 'douyin') {
       const got = await douyinTopics(res.tabId).catch(() => []);
       if (got.length !== (p.topics || []).length) { setTask(ep.id, id, 'awaiting_user', `话题只识别了 ${got.length}/${p.topics.length} 个，发之前请补`); return; }
@@ -158,12 +166,17 @@ async function run() {
   const only = selected ? selected.split(',') : null;
   // 只读销售站不是发布目标，不需要调用发布助手校验。
   if (only?.every(id => !canPublish(id))) { console.log('没有要跑的平台。'); return; }
-  const v = await validateProject(dir);
-  if (!v.ok) throw new Error(`校验没通过：\n${v.text.slice(-800)}`);
   const pj = loadProject(dir), ep = { id: pj.id, episode: pj.episode, name: pj.name, dir, schedule: pj.schedule || null };
+  const acfunLocked = pj.platforms.acfun && LOCKED.includes(getTask(ep.id, 'acfun')?.state);
+  const acfunSelected = !!pj.platforms.acfun && !pj.platforms.acfun.skip && canPublish('acfun') && (!only || only.includes('acfun'));
+  const unsupported = acfunSelected && !acfunLocked && !await drv.supportsAcfun();
+  const v = await validateProject(dir, { omitAcfun: !acfunSelected || acfunLocked || unsupported });
+  if (!v.ok) throw new Error(`校验没通过：\n${v.text.slice(-800)}`);
   upsertEpisode(ep); saveSnapshot(ep.id, pj, true);
   const force = args.includes('--force');
   let todo = Object.keys(pj.platforms).filter(id => canPublish(id) && !pj.platforms[id].skip && (!only || only.includes(id)));
+  if (unsupported) { setTask(ep.id,'acfun','failed',acfunUpgrade); console.log(acfunUpgrade); }
+  if (unsupported || acfunLocked) todo = todo.filter(id => id !== 'acfun');
   // 停用的平台：直接标跳过，不参与这一轮
   const off = todo.filter(id => DISABLED.has(id));
   for (const id of off) setTask(ep.id, id, 'skipped', '已在系统里停用');
@@ -255,9 +268,26 @@ async function sync(ep, ids, quiet = false) {
   if (!ids.length) return false;
   await drv.ensure();
   const before = table(ep.id);
-  const r = await drv.links(projectOf(ep, pj), ids);
+  const cutoff = cmd === 'adopt' && Date.parse(ep.schedule) < Date.now() ? ep.schedule : ep.created_at;
+  const r = await drv.links({ ...projectOf(ep, pj), ...(ids.includes('acfun') ? {linkNotBefore:cutoff} : {}) }, ids);
   let touchedPlat = false;
   for (const [id, v] of Object.entries(r)) {
+    if (id === 'acfun') {
+      if (!ids.includes(id)) continue;
+      log(ep.id,id,'links',JSON.stringify(v));
+      const next = acfunLinkState(v,cutoff), task = getTask(ep.id,id);
+      if (!next || task?.state === 'published' && task.url) continue;
+      if (next.state === 'published') {
+        const dupe = db.prepare('SELECT 1 FROM tasks WHERE episode_id<>? AND platform=? AND url=?').get(ep.id,id,next.url);
+        if (dupe) continue;
+        const p = pj.platforms[id], stamp = bjTime(v.time);
+        setTask(ep.id,id,'published','已确认公开作品',{url:next.url,publishedAt:stamp || undefined,publishedTitle:p.published_title || p.title});
+        if (stamp) { p.published_at = stamp; p.published_title ||= p.title; touchedPlat = true; }
+      } else if (task && ['awaiting_user','reviewing','scheduled'].includes(task.state)) {
+        setTask(ep.id,id,next.state,v.note || v.status);
+      }
+      continue;
+    }
     const state = /定时|审核|转码/.test(v.status || '') ? 'scheduled' : v.url || /已发布|已上线/.test(v.status || '') ? 'published' : null;
     const bjt = bjTime(v.time);
     if (bjt && pj.platforms[id] && /已发布|已上线|定时|审核/.test(v.status || '')) {
@@ -504,6 +534,7 @@ async function daemon() {
         if (cs.length === 1 && cs[0].vis === 'published') { setTask(ep.id, 'zsz', 'published', '已上线', { url: SITE.courseUrl(cs[0]) }); await notify(`✅ ${ep.name}\n知识站：已上线`); }
       }
       const waiting = tasks.filter(t => t.state === 'awaiting_user');
+      if (tasks.some(t => t.platform === 'acfun' && t.state === 'reviewing') && every(`reviewing:acfun:${ep.id}`, 30 * MIN)) await sync(ep,['acfun'],true).catch(() => false);
       const unsettled = tasks.filter(t => t.state === 'scheduled' || (t.state === 'published' && !t.url && t.platform !== 'channels'));
       if (waiting.length && every(`remind:${ep.id}`, 20 * MIN)) {
         const changed = await sync(ep, waiting.map(t => t.platform), true).catch(() => false);
@@ -512,7 +543,7 @@ async function daemon() {
       }
       if (unsettled.length && linkCheckDue(sched, Date.parse(ep.created_at), Number(getMeta(`sync:${ep.id}`)), Date.now()) && every(`sync:${ep.id}`, 30 * MIN)) {
         await sync(ep, unsettled.map(t => t.platform), true).catch((e) => console.error('sync 出错：' + e.message));
-        const left = getTasks(ep.id).filter(t => canPublish(t.platform) && t.state === 'scheduled');
+        const left = getTasks(ep.id).filter(t => canPublish(t.platform) && (t.state === 'scheduled' || t.platform === 'acfun' && !['published','skipped'].includes(t.state)));
         if (!left.length && !getMeta(`done:${ep.id}`)) { setMeta(`done:${ep.id}`, 1); await notify(`🎉 ${ep.name}\n全部平台已发布\n${table(ep.id)}`); }
       }
     }
