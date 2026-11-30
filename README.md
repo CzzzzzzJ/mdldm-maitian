@@ -149,7 +149,7 @@ node src/hub.mjs doctor                 # 登录完检查各平台登录态和�
 
 需要配套的麦田发布助手支持 `acfun`。在现有 `batches` 后追加 `["acfun"]`，并在 `manual` 加入 `"acfun"`。默认不启用，不要把它加入 `auto`。A 站只填写视频、封面、文案、分区和标签，最终发布由本人确认。
 
-启用后可在大屏查看 A 站发布状态、单期流量和粉丝，在「流量 → 账号作品」查看历史稿件。大屏图标为 [AcFun 主应用原图](https://apps.apple.com/cn/app/id894974941)。
+启用后可在大屏查看 A 站发布状态、单期流量和粉丝，在「流量 → 账号作品」查看历史稿件。大屏图标为 [AcFun 主应用原图](https://apps.apple.com/cn/app/id894974941)，文件 `src/web/platform-acfun.png` 的 SHA-256 为 `017037d94907e0e5da265150163abffc546b132c79a09523d3edda29b313e37d`。
 
 ## 各平台的坑（实战总结）
 

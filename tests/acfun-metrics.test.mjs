@@ -72,6 +72,36 @@ test('A站等待分页实际变化；空列表需要明示，卡住不能保存�
   assert.deepEqual((await walk([{...a,rows:[],empty:true}])).rows,[]);
 });
 
+test('无分页控件的单页只在加载完成且总数可核对时结束', async () => {
+  const document = list([card()]);
+  const page = data => acfunPage({
+    ...document,
+    querySelector:s=>s==='.pager__btn__next' ? null : s==='.c-content-body' ? {__vue__:{$data:data}} : document.querySelector(s)
+  }, new URL(listUrl),'list');
+  const ready=page({totalCount:1,isLoading:false});
+  assert.equal(ready.pager,false);
+  const wait=async()=>{};
+  const advance=async()=>assert.fail('不应翻页');
+  const a=await walkAcfunPages({read:async()=>ready,wait,advance,attempts:3});
+  assert.deepEqual(a.map(r=>r.id),['ac123']);
+  for(const data of [{isLoading:false},{totalCount:2,isLoading:false},{totalCount:1,isLoading:true}]){
+    const incomplete=page(data);
+    await assert.rejects(walkAcfunPages({read:async()=>incomplete,wait,advance,attempts:3}),/完整/);
+  }
+});
+
+test('分页控件晚出现时继续遍历，不把第一页当全量', async () => {
+  const row={id:'ac123'}, next={id:'ac456'};
+  const first={rows:[row],complete:true,total:2};
+  const snapshots=[first,{...first,pager:true,next:true},{rows:[next],complete:true,pager:true,next:false,total:2}];
+  let advances=0;
+  const rows=await walkAcfunPages({read:async()=>snapshots.shift(),advance:async()=>{advances++},wait:async()=>{},attempts:3});
+  assert.deepEqual(rows,[row,next]);
+  assert.equal(advances,1);
+  const single=await walkAcfunPages({read:async()=>first,advance:async()=>assert.fail(),wait:async()=>{},attempts:1},row.id);
+  assert.deepEqual(single,row);
+});
+
 test('账号采集只有明确启用且未停用时才包含 A站', () => {
   const has=cfg=>accountTargets(cfg).some(t=>t.id==='acfun');
   assert.equal(has({}),false);

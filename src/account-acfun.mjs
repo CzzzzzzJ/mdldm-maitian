@@ -42,6 +42,9 @@ export function acfunPage(document, location, mode, target = '') {
   const list = document.querySelector('.c-content-list');
   const cards = [...document.querySelectorAll('.c-content-list .c-content-item')].filter(visible);
   const next = document.querySelector('.pager__btn__next');
+  // 小账号的单页可能不渲染分页；使用稿件列表组件自身的完成标志和总数。
+  const state = document.querySelector('.c-content-body')?.__vue__?.$data;
+  const total = state?.isLoading === false && Number.isSafeInteger(state.totalCount) && state.totalCount >= 0 ? state.totalCount : null;
   const rows = [], seen = new Set(), skipped = [];
   for (const card of cards) {
     const a = card.querySelector('.c-content-title');
@@ -61,7 +64,7 @@ export function acfunPage(document, location, mode, target = '') {
     const publishedAt = stamp ? stamp[1]+'-'+stamp[2].padStart(2,'0')+'-'+stamp[3].padStart(2,'0') : null;
     rows.push({ id, title, url:'https://www.acfun.cn/v/'+id, publishedAt, ...metrics, extra });
   }
-  return { rows, skipped, complete:!!list && cards.length === rows.length + skipped.length,
+  return { rows, skipped, total, complete:!!list && state?.isLoading !== true && cards.length === rows.length + skipped.length,
     empty:visible(list) && !cards.length && /^(暂无视频稿件|暂无稿件|还没有投过稿|还没有作品)$/.test(list.innerText.trim()),
     pager:visible(next), next:visible(next) && !next.classList.contains('pager__btn__disabled') };
 }
@@ -79,6 +82,8 @@ export async function walkAcfunPages({ read, advance, wait, attempts = 100 }, id
       if (!visited.has(signature)) {
         const found = id && page.rows.find(r => r.id === id);
         if (found) return found;
+        if (!page.pager && !visited.size && page.total === page.rows.length + (page.skipped?.length || 0))
+          return id ? null : page.rows;
         if (page.pager) {
           for (const row of page.rows) all.set(row.id,row);
           if (!page.next) return id ? null : [...all.values()];
