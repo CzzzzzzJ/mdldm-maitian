@@ -20,10 +20,18 @@ async function fixture(t, pages) {
     const page = pages[current];
     const next = page.next === undefined ? null : { disabled: page.next === false, className: '', parentElement: null, getAttribute: () => null };
     const cards = (page.videos || []).map(video => ({ __reactFiber$test: { memoizedProps: { data: video } } }));
+    const scrollList = page.scroll ? {
+      scrollHeight: 1000,
+      set scrollTop(value) {
+        assert.equal(value, this.scrollHeight);
+        if (!page.stuck) current++;
+      },
+      querySelector: selector => selector.includes('load-more') ? { innerText: page.scrollEnd ? '没有更多作品' : '加载中…' } : null,
+    } : null;
     return vm.createContext({ Date, document: {
       body: { innerText: page.text || '' },
       querySelectorAll: selector => selector.includes('video-card-info') ? cards : [],
-      querySelector: () => next,
+      querySelector: selector => selector.includes('list-scroll') ? scrollList : next,
     } });
   };
   const original = globalThis.__douyinTest;
@@ -77,6 +85,27 @@ test('Douyin refuses to call a visible first page complete when pagination canno
 test('Douyin accepts a single page only with an explicit matching total', async t => {
   const api = await fixture(t, [{ videos: [video('101', 5)], text: '共 1 条' }]);
   assert.equal((await api.collectDouyinVideos()).length, 1);
+});
+
+test('Douyin reads all seven cards in a scroll list with an end marker', async t => {
+  const videos = Array.from({ length: 7 }, (_, index) => video(String(101 + index), index));
+  const api = await fixture(t, [{ videos, scroll: true, scrollEnd: true, text: '作品 (7)' }]);
+  assert.deepEqual((await api.collectDouyinVideos()).map(row => row.id), videos.map(row => row.aweme_id));
+});
+
+test('Douyin scrolls for more cards and accepts an end marker arriving without new cards', async t => {
+  const first = video('101', 5), second = video('102', 0);
+  const api = await fixture(t, [
+    { videos: [first], scroll: true },
+    { videos: [first, second], scroll: true },
+    { videos: [first, second], scroll: true, scrollEnd: true },
+  ]);
+  assert.deepEqual((await api.collectDouyinVideos()).map(row => row.id), ['101', '102']);
+});
+
+test('Douyin rejects a scroll list without an end marker when scrolling stalls', async t => {
+  const api = await fixture(t, [{ videos: [video('101', 5)], scroll: true, stuck: true }]);
+  await assert.rejects(api.collectDouyinVideos(), /滚动后作品列表未变化/);
 });
 
 test('Douyin rejects blank or boolean metric values instead of inventing counts', async t => {
