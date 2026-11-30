@@ -1,6 +1,16 @@
 import { withTab, evaluate, click, sleep } from './driver.mjs';
 
 const NEXT = '[aria-label="下一页"],[title="下一页"],[aria-label="Next Page"],[title="Next Page"],[class*="page-next"]';
+const LIST_SCROLL = 'div[class*="list-scroll"]';
+const TOTAL_ROOT = '[class*="pagination"],[class*="page-item"],[class*="list-header"]';
+const SCROLL_STALLS = 3;
+// 作品管理页改版后没有「下一页」，列表在 list-scroll 里往下加载。找不到该容器才滚 window。
+// 不用第一个超高元素：页面上别的区域也会滚动。总数只读分页/统计容器，简介里的「共 N 条」不算。
+const SCROLL = `(() => {
+  const box = document.querySelector(${JSON.stringify(LIST_SCROLL)});
+  if (box) { box.scrollTop = box.scrollHeight; return String(box.className).slice(0, 60); }
+  window.scrollTo(0, document.body.scrollHeight); return 'window';
+})()`;
 const readPage = `(() => {
   const cards = [...document.querySelectorAll('[class*=video-card-info]')], text = document.body.innerText || '';
   if (!cards.length) {
@@ -30,19 +40,22 @@ const readPage = `(() => {
   }
   const next = document.querySelector(${JSON.stringify(NEXT)});
   const disabled = !!next && (next.disabled || next.getAttribute('aria-disabled')==='true' || /disabled/.test(String(next.className)+' '+String(next.parentElement?.className || '')));
-  const total = (text.match(/共\\s*(\\d+)\\s*(?:条|个)/) || [])[1];
+  const countRoot = document.querySelector(${JSON.stringify(TOTAL_ROOT)});
+  const countText = countRoot ? String(countRoot.innerText || '') : '';
+  const total = (countText.match(/共\\s*(\\d+)\\s*(?:条|个)/) || [])[1];
+  const endHint = /没有更多|全部加载完成|到底了/.test(text);
   const uniqueIds = [...new Set(ids)];
-  if (!next && !(total!=null && Number(total)<=uniqueIds.length)) {
-    const controls = [...document.querySelectorAll('[class*="pagination"],[class*="page-item"]')].map(e => String(e.className)).join(',').slice(0,120);
-    return {error:'抖音分页控件未识别（作品卡片 '+cards.length+' 张；控件 '+(controls || '无')+'）'};
+  if (!next) {
+    const reachedTotal = total!=null && Number(total)<=uniqueIds.length;
+    return {videos,signature:uniqueIds.join(','),scroll:true,finished:endHint || reachedTotal};
   }
-  return {videos,signature:uniqueIds.join(','),finished:disabled || !next};
+  return {videos,signature:uniqueIds.join(','),finished:disabled};
 })()`;
 
 export async function collectDouyinVideos() {
   return withTab('https://creator.douyin.com/creator-micro/content/manage', async tab => {
     const videos = new Map(), seen = new Set();
-    let previous = '';
+    let previous = '', stalled = 0;
     // shortcut: cap at 500 pages, raise this only when a verified account needs more.
     for (let page = 0; page < 500; page++) {
       let data;
@@ -52,13 +65,21 @@ export async function collectDouyinVideos() {
         if (data && data.signature !== previous) break;
         await sleep(1000);
       }
-      if (!data || data.signature === previous) throw new Error(previous ? '抖音翻页后作品列表未变化' : '抖音作品列表未就绪');
+      if (!data || data.signature === previous) {
+        if (!data?.scroll) throw new Error(previous ? '抖音翻页后作品列表未变化' : '抖音作品列表未就绪');
+        if (data.finished || ++stalled >= SCROLL_STALLS) return [...videos.values()];
+        await evaluate(tab, SCROLL);
+        await sleep(1000);
+        continue;
+      }
+      stalled = 0;
       if (seen.has(data.signature)) throw new Error('抖音分页重复，未保存不完整采集');
       seen.add(data.signature);
       for (const video of data.videos) videos.set(video.id, video);
       if (data.finished) return [...videos.values()];
       previous = data.signature;
-      await click(tab, `document.querySelector(${JSON.stringify(NEXT)})`);
+      if (data.scroll) await evaluate(tab, SCROLL);
+      else await click(tab, `document.querySelector(${JSON.stringify(NEXT)})`);
       await sleep(1000);
     }
     throw new Error('抖音作品超过 500 页，未保存不完整采集');
