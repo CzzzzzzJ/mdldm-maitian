@@ -54,9 +54,11 @@ test('collects all published pages with stable IDs, titles, dates and zero or on
 });
 
 test('a successful empty published list returns no videos without another request', async t => {
-  const b = await browser(t, () => response(page([], 0)));
-  assert.deepEqual(await b.collectBilibiliVideos(), []);
-  assert.equal(b.calls.length, 1);
+  for (const rows of [[], null]) await t.test(JSON.stringify(rows), async t => {
+    const b = await browser(t, () => response(page(rows, 0)));
+    assert.deepEqual(await b.collectBilibiliVideos(), []);
+    assert.equal(b.calls.length, 1);
+  });
 });
 
 test('rejects auth failures, malformed responses and incomplete pages without returning partial data', async t => {
@@ -65,6 +67,7 @@ test('rejects auth failures, malformed responses and incomplete pages without re
     ['API login failure', () => response({ code: -101, message: '账号未登录' })],
     ['API error', () => response({ code: -500, message: 'server error' })],
     ['missing list', () => response({ code: 0, data: { page: { count: 0 } } })],
+    ['null list with published works', () => response(page(null, 1))],
     ['missing page count', () => response({ code: 0, data: { arc_audits: [] } })],
     ['bad video ID', () => response(page([{ ...video(1), Archive: { ...video(1).Archive, bvid: 'bad' } }], 1))],
     ['missing view count', () => response(page([{ ...video(1), stat: { like: 1 } }], 1))],
