@@ -29,4 +29,4 @@
 | 系统页平台账号管理、Agent 一键安装指引 | [@ymstar](https://github.com/ymstar) | 已合入 #36 #31 |
 | 常见问题 FAQ（认领新手任务 #60） | [@ayam04](https://github.com/ayam04) | 已合入 #62 |
 
-想给麦田接一个新平台？看 [CONTRIBUTING.md](CONTRIBUTING.md)。
+新平台由官方团队统一开发和维护。想接入新平台，请提 [issue](https://github.com/CzzzzzzJ/mdldm-maitian/issues)，不要开 PR。bug 修复和使用上的问题仍然看 [CONTRIBUTING.md](CONTRIBUTING.md)。
