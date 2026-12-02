@@ -32,7 +32,7 @@ test('traffic Chrome profiles keep local tabs/sessions separate and preserve the
     constructor(url) { this.port = url.port; this.readyState = 1; this.rooms = pages(this.port); sockets.push(this); queueMicrotask(() => this.onopen()); }
     send(raw) {
       const { id, method, params, sessionId } = JSON.parse(raw);
-      trace.push([this.port, method, sessionId]);
+      trace.push([this.port, method, sessionId ?? null, params?.sessionId ?? null]);
       let result = {};
       if (method === 'Target.createTarget') {
         result.targetId = String(++this.next);
@@ -63,10 +63,33 @@ test('traffic Chrome profiles keep local tabs/sessions separate and preserve the
   ]);
   assert.notEqual(primary.id, secondary.id);
   assert.deepEqual(await chrome.tabs.get(primary.id), { id:primary.id, url:primary.url, title:undefined, windowId:1 });
+  const mate = await create('https://example.test/primary-mate');
   await chrome.debugger.attach({tabId:primary.id});
+  await chrome.debugger.attach({tabId:mate.id});
+  await chrome.debugger.attach({tabId:secondary.id});
   await chrome.debugger.detach({tabId:primary.id});
+  await chrome.debugger.detach({tabId:primary.id});
+  // 只断开这一条 session：同连接的另一个标签、另一条连接的标签都不动；没传 tabId 或 tabId 不存在也不发命令。
+  assert.deepEqual(trace.filter(([, method]) => method === 'Target.detachFromTarget'), [
+    ['9333', 'Target.detachFromTarget', null, '9333:1'],
+  ]);
+  assert.equal(trace.some(([, method]) => method === 'Target.closeTarget'), false);
+  assert.equal(sockets.every(s => s.readyState === 1), true);
+  assert.equal((await chrome.tabs.get(primary.id)).url, primary.url);
+  const quiet = trace.length;
+  await chrome.debugger.detach();
+  await chrome.debugger.detach({});
+  await chrome.debugger.detach({ tabId: 424242 });
+  assert.equal(trace.length, quiet);
   assert.deepEqual(await withBrowser(context, () => chrome.debugger.sendCommand({tabId:primary.id}, 'Runtime.evaluate')), {value:'9333:1'});
   assert.deepEqual(await chrome.debugger.sendCommand({tabId:secondary.id}, 'Runtime.evaluate'), {value:'22333:1'});
+  assert.deepEqual(await chrome.debugger.sendCommand({tabId:mate.id}, 'Runtime.evaluate'), {value:'9333:2'});
+  assert.deepEqual(trace.filter(([port, method]) => method === 'Target.attachToTarget'), [
+    ['9333', 'Target.attachToTarget', null, null],
+    ['9333', 'Target.attachToTarget', null, null],
+    ['22333', 'Target.attachToTarget', null, null],
+    ['9333', 'Target.attachToTarget', null, null],
+  ]);
   await chrome.tabs.update(primary.id, {active:true});
   assert.ok(trace.some(([port, method])=>port==='9333' && method==='Target.activateTarget'));
   const [adoptPrimary] = await adoptTargets(/\/adopt$/);

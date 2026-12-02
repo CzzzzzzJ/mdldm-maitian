@@ -39,7 +39,7 @@ export const chrome = {
   debugger: {
     onDetach: { addListener() {} },
     attach: ({ tabId }) => owner(tabId).chrome.debugger.attach({ tabId }),
-    detach: async () => {},
+    detach: async ({ tabId } = {}) => { if (owners.has(tabId)) await owners.get(tabId).chrome.debugger.detach({ tabId }); },
     sendCommand: ({ tabId }, method, params) => owner(tabId).chrome.debugger.sendCommand({ tabId }, method, params),
   },
 };
@@ -142,7 +142,12 @@ const chrome = {
   debugger: {
     onDetach: { addListener() {} },
     async attach({ tabId }) { await connect(); await session(tabId); },
-    async detach() { /* 会话留着，后面的回读和提交还要用 */ },
+    async detach({ tabId } = {}) {
+      const t = tabs.get(tabId);
+      if (!t?.sessionId) return; // 没有这条标签的会话就停，避免误伤同连接的其他标签
+      await raw('Target.detachFromTarget', { sessionId: t.sessionId });
+      delete t.sessionId; // 下次 sendCommand 仍走 session()，sessionId 空了会重新 attach
+    },
     async sendCommand({ tabId }, method, params = {}) { await connect(); return raw(method, params, await session(tabId)); },
   },
 };
