@@ -46,7 +46,7 @@ async function fixture(t, pages) {
     }, document: {
       body: { innerText: page.text || '', scrollHeight: 3000 },
       querySelectorAll: selector => {
-        if (String(selector).includes('video-card-info')) return cards;
+        if (String(selector) === '[class*=video-card-]') return cards;
         if (selector === '*') return [decoy, listBox].filter(Boolean);
         return [];
       },
@@ -163,6 +163,15 @@ test('Douyin scrolls the window when list-scroll is missing', async t => {
   assert.deepEqual((await api.collectDouyinVideos()).map(row => row.id), ['501', '502']);
   assert.equal(api.windowScrolls(), 1);
   assert.equal(api.decoyScrolls(), 0);
+});
+
+test('Douyin card selector is the redesigned card root, shared with per-video metrics', () => {
+  const account = fs.readFileSync(new URL('../src/account-douyin.mjs', import.meta.url), 'utf8');
+  const metrics = fs.readFileSync(new URL('../src/metrics.mjs', import.meta.url), 'utf8');
+  assert.match(account, /export const DOUYIN_CARD = '\[class\*=video-card-\]'/);
+  assert.match(metrics, /DOUYIN_CARD/);
+  assert.equal(account.includes('video-card-info'), false);
+  assert.equal(metrics.includes('video-card-info'), false);
 });
 
 test('Douyin rejects blank or boolean metric values instead of inventing counts', async t => {

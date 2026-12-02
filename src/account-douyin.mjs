@@ -1,5 +1,8 @@
 import { withTab, evaluate, click, sleep } from './driver.mjs';
 
+// 作品卡片根节点。改版后 class 是 video-card-<hash>，同一节点上还有 video-card-v2-<hash>。
+// 不用 creator-work-card：封面、标题等子节点也带这个前缀，会把一张卡片拆成多条。
+export const DOUYIN_CARD = '[class*=video-card-]';
 const NEXT = '[aria-label="下一页"],[title="下一页"],[aria-label="Next Page"],[title="Next Page"],[class*="page-next"]';
 const LIST_SCROLL = 'div[class*="list-scroll"]';
 const TOTAL_ROOT = '[class*="pagination"],[class*="page-item"],[class*="list-header"]';
@@ -12,7 +15,7 @@ const SCROLL = `(() => {
   window.scrollTo(0, document.body.scrollHeight); return 'window';
 })()`;
 const readPage = `(() => {
-  const cards = [...document.querySelectorAll('[class*=video-card-info]')], text = document.body.innerText || '';
+  const cards = [...document.querySelectorAll(${JSON.stringify(DOUYIN_CARD)})], text = document.body.innerText || '';
   if (!cards.length) {
     if (/扫码登录|登录后查看|请先登录/.test(text)) return {error:'请先登录抖音'};
     if (/暂无作品|暂无视频|还没有作品/.test(text)) return {videos:[], signature:'empty', finished:true};
