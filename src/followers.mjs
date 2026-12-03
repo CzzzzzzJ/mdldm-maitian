@@ -12,6 +12,23 @@ const get = (u) => `fetch(${JSON.stringify(u)},{credentials:'include'}).then(r=>
 // 视频号页面在 shadow DOM 里，按文字节点读
 const SHADOW_TEXT = `(()=>{const R=document.querySelector('wujie-app')&&document.querySelector('wujie-app').shadowRoot;if(!R)return '';const w=document.createTreeWalker(R,NodeFilter.SHOW_TEXT);let s=[],x;while(x=w.nextNode()){const p=x.parentElement;if(p&&/STYLE|SCRIPT/.test(p.tagName))continue;const v=x.textContent.trim().replace(/\\s+/g,' ');if(v)s.push(v)}return s.join(' | ')})()`;
 
+// 创作者首页没有「粉丝数」这几个字。「净增粉丝量」是近 7 日净增。
+// 总数在头像卡片 personalInfo.fansCnt；没有这张卡片时用等级卡 coreUserInfo.fansNum。
+export function readKuaishouFans(document) {
+  const count = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null);
+  let fansNum = null;
+  for (const n of document.querySelectorAll('*')) {
+    const vue = n.__vue__;
+    if (!vue) continue;
+    const info = vue.$data && vue.$data.personalInfo;
+    const fromCard = info ? count(info.fansCnt) : null;
+    if (fromCard != null) return fromCard;
+    const core = vue._props && vue._props.userInfo && vue._props.userInfo.coreUserInfo;
+    if (fansNum == null && core) fansNum = count(core.fansNum);
+  }
+  return fansNum;
+}
+
 // 每个采集器返回 { total, history: [{ day, total?, net?, gain?, loss? }] }；history 里只有 net 的，由 fill() 从今天的总数往回推
 export const followerCollectors = {
   async bilibili() {
@@ -27,15 +44,16 @@ export const followerCollectors = {
     return r && r.total != null && { total: r.total, history: r.list.map(x => ({ day: dayOf(x.date), total: x.total, gain: x.gain ?? null, loss: x.loss ?? null })) };
   },
   async kuaishou() {
-    const text = await withTab('https://cp.kuaishou.com/', async (t) => {
+    // 首页正文里的「粉丝」是「净增粉丝量」，不是总数。总数在头像卡片 personalInfo.fansCnt。
+    const total = await withTab('https://cp.kuaishou.com/profile', async (t) => {
+      const expr = `(${readKuaishouFans.toString()})(document)`;
       for (let i = 0; i < 8; i++) {
-        await sleep(2000);
-        const value = await evaluate(t, `document.body.innerText`).catch(() => '');
-        if (/粉丝/.test(value)) return value;
+        const n = await evaluate(t, expr).catch(() => null);
+        if (typeof n === 'number') return n;
+        await sleep(1500);
       }
-      return '';
-    }, { wait: 9000 });
-    const total = num(((text || '').match(/(?:粉丝数|粉丝总数|粉丝)\s*[:：]?\s*([\d,.万亿KM]+)/i) || [])[1]);
+      return null;
+    }, { wait: 2000 });
     return total != null && { total, history: [] };
   },
   async channels() {
