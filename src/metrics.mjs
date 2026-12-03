@@ -27,6 +27,45 @@ export const thActionsJs = `(()=>{const L=${J(TH_ACTIONS)};const o={};let hit=0;
       for(const [k,ls] of Object.entries(L)){const s=[...document.querySelectorAll('svg')].find(s=>ls.includes(s.getAttribute('aria-label')||(s.querySelector('title')||{}).textContent||''));const b=s&&s.closest('[role=button],button');if(!b){o[k]=null;continue}hit++;o[k]=b.innerText.trim()||'0'}
       return hit?o:null})()`;
 
+// 作品管理页没有 short-video / photoId 链接，卡片文字里也没有「播放」「点赞」。
+// 作品在 .video-item 的 videoInfo.workId；封面 clientCacheKey 是同一个 id。
+// 播放、赞、评是 playCount / likeCount / commentCount。页面上从左到右的裸数字是播放、评论、点赞，不能按顺序猜。
+const kuaishouCount = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null);
+export function readKuaishouVideoCards(document) {
+  const idFromSrc = (src) => {
+    const m = String(src || '').match(/[?&]clientCacheKey=([^&#]+)/);
+    if (!m) return '';
+    let raw = m[1];
+    try { raw = decodeURIComponent(raw); } catch { raw = m[1]; }
+    raw = raw.replace(/_cccev2\.jpg$/, '');
+    return /^3x[a-z0-9]+$/i.test(raw) ? raw : '';
+  };
+  const count = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null);
+  return [...document.querySelectorAll('.video-item')].map((el) => {
+    const vue = el.__vue__;
+    const info = (vue && (vue.videoInfo || (vue.$props && vue.$props.videoInfo))) || null;
+    const img = el.querySelector('img.video-item__cover__img');
+    const workId = (info && info.workId) || idFromSrc(img && (img.getAttribute('src') || img.src)) || '';
+    return {
+      workId: String(workId || ''),
+      playCount: info ? count(info.playCount) : null,
+      likeCount: info ? count(info.likeCount) : null,
+      commentCount: info ? count(info.commentCount) : null,
+    };
+  });
+}
+export function kuaishouMetricsFromCards(cards, id) {
+  if (!id || !Array.isArray(cards)) return null;
+  const card = cards.find((c) => c && c.workId === id);
+  if (!card) return null;
+  return { views: card.playCount ?? null, likes: card.likeCount ?? null, comments: card.commentCount ?? null };
+}
+// 转发不在管理页卡片上。作品数据详情点开「互动效果」后，workOverview.trendList 里 enName 为 SHARE_CNT 的 sumCount 才是分享量。
+export const kuaishouShareJs = `(async () => {
+  const count = () => { for (const n of document.querySelectorAll('*')) { const vue = n.__vue__; const list = vue && vue._props && vue._props.workOverview && vue._props.workOverview.trendList; if (!list || !list.find) continue; const item = list.find((t) => t && t.enName === 'SHARE_CNT'); if (item && typeof item.sumCount === 'number' && Number.isFinite(item.sumCount)) return Math.round(item.sumCount); } return null; };
+  for (let i = 0; i < 20; i++) { const tab = [...document.querySelectorAll('.tab')].find((n) => ((n.textContent || '').trim()) === '互动效果'); if (tab) tab.click(); const n = count(); if (n != null) return n; await new Promise((r) => setTimeout(r, 300)); }
+  return null; })()`;
+
 export const collectors = {
   async bilibili({ url, p }) {
     const bvid = idOf(url, /video\/(BV\w+)/);
@@ -44,25 +83,26 @@ export const collectors = {
     const st = await withTab('https://creator.douyin.com/creator-micro/content/manage', async (t) => { for (let i = 0; i < 15 && !(await evaluate(t, `document.querySelectorAll('[class*=video-card-info]').length`).catch(() => 0)); i++) await sleep(2000); await sleep(1500); return evaluate(t, `(()=>{for(const c of document.querySelectorAll('[class*=video-card-info]')){const k=Object.keys(c).find(k=>k.startsWith('__reactFiber'));let f=c[k];for(let i=0;i<25&&f;i++,f=f.return){const pr=f.memoizedProps;if(!pr)continue;const v=Object.values(pr).find(v=>v&&typeof v==='object'&&v.aweme_id&&v.desc!==undefined);if(v){if((${J(id)}&&v.aweme_id===${J(id)})||v.item_title===${J(p.title)})return v.statistics||null;break;}}}return null})()`); }, { wait: 6000 });
     return st && { views: st.play_count, likes: st.digg_count, comments: st.comment_count, favorites: st.collect_count, shares: st.share_count };
   },
-  async kuaishou({ url, p }) {
+  async kuaishou({ url }) {
     const id = idOf(url, /short-video\/([\w-]+)/);
-    const text = await withTab('https://cp.kuaishou.com/article/manage/video', async (t) => {
-      await sleep(4000);
-      return evaluate(t, `(()=>{const id=${J(id)}, title=${J((p && p.title) || '')}, stat=/播放|点赞|评论|分享/;
-        const links=[...document.querySelectorAll('a[href]')];
-        const a=id?links.find(e=>(e.getAttribute('href')||'').includes(id)||(e.href||'').includes(id)):null;
-        const cardOf=(el)=>{let best=el; for(let n=el;n&&n!==document.body;n=n.parentElement){const t=n.innerText||''; if(!stat.test(t)) continue;
-          const others=[...n.querySelectorAll('a[href]')].filter(x=>x!==a&&/short-video|photoId|workId/.test(x.href||'')&&!(id&&(x.href||'').includes(id)));
-          if(others.length) break; best=n;} return best;};
-        if(a) return cardOf(a).innerText||'';
-        if(!title) return null;
-        const nodes=[...document.querySelectorAll('article,[class*=card]')].filter(e=>(e.innerText||'').includes(title));
-        nodes.sort((x,y)=>x.innerText.length-y.innerText.length);
-        return nodes[0]?nodes[0].innerText:null})()`);
-    }, { wait: 8000 });
-    if (!text) return null;
-    const get = (label) => num((text.match(new RegExp(label+'\\s*([\\d,.万亿KM]+)','i'))||[])[1]);
-    return { views: get('播放'), likes: get('点赞'), comments: get('评论'), shares: get('分享') };
+    if (!id) return null;
+    const cards = await withTab('https://cp.kuaishou.com/article/manage/video', async (t) => {
+      const expr = `(${readKuaishouVideoCards.toString()})(document)`;
+      let found = null;
+      for (let i = 0; i < 8 && !(found && found.length); i++) {
+        found = await evaluate(t, expr);
+        if (found && found.length) break;
+        await sleep(1000);
+      }
+      return found;
+    }, { wait: 2000 });
+    const base = kuaishouMetricsFromCards(cards, id);
+    if (!base) return null;
+    let shares = null;
+    try {
+      shares = await withTab(`https://cp.kuaishou.com/statistics/article/detail/${encodeURIComponent(id)}`, (t) => evaluate(t, kuaishouShareJs), { wait: 2000 });
+    } catch { shares = null; }
+    return { ...base, shares: kuaishouCount(shares) };
   },
   async channels({ p }) {
     // publish.json 里视频号写的是 desc（不是 body），取不到 body 时按 desc / 短标题退回，否则会抛 TypeError 一直读不到数
