@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS samples (ts TEXT, episode_id TEXT, platform TEXT, vie
 CREATE TABLE IF NOT EXISTS site_channels (source TEXT PRIMARY KEY, label TEXT, reg INTEGER, vip INTEGER, orders INTEGER, revenue REAL, updated_at TEXT);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS logs (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, episode_id TEXT, platform TEXT, action TEXT, result TEXT);
+CREATE TABLE IF NOT EXISTS workbench_drafts (id TEXT PRIMARY KEY, title TEXT, payload TEXT, created_at TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS workbench_requests (id TEXT PRIMARY KEY, draft_id TEXT, payload TEXT, status TEXT, created_at TEXT);
 `);
 const siteColumns = new Set(db.prepare('PRAGMA table_info(site_daily)').all().map(c => c.name));
 for (const [name, type] of [['refund', 'REAL'], ['paid_users', 'INTEGER'], ['visitors', 'INTEGER']]) {
