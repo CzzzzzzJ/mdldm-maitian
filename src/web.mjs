@@ -11,6 +11,7 @@ import { review } from './review.mjs';
 import { accessEmail } from './access.mjs';
 import { readArchiveNotes, saveArchiveNotes } from './archive-notes.mjs';
 import { initLogin, sessionOk, handleLogin } from './login.mjs';
+import { PLATFORMS as WB_PLATFORMS, fetchOriginal, saveDraft, listDrafts, getDraft, createRequest, listRequests, getRequest, markRequestDone, saveUpload, uploadPath, MAX_UPLOAD } from './workbench.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(DIR, '..');
 let W = config.web || { port: 8787, key: '' };
@@ -192,7 +193,8 @@ async function handle(req, res) {
   if (LOGIN && await handleLogin(req, res, u, send)) return;
   const cookieKey = ((req.headers.cookie || '').match(/mt_key=([^;]+)/) || [])[1];
   if (W.key && cookieKey !== W.key && !(LOGIN && sessionOk(req)) && !(await accessEmail(req, W.access))) {
-    if (u.searchParams.get('key') === W.key) return send(res, 302, '', 'text/plain', { 'set-cookie': `mt_key=${W.key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax`, location: '/' });
+    // 带口令进来：存下 cookie 再回到原来要去的页面（/p 的 hash 浏览器不会发上来，回大屏）
+    if (u.searchParams.get('key') === W.key) return send(res, 302, '', 'text/plain', { 'set-cookie': `mt_key=${W.key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax`, location: u.pathname === '/p' ? '/' : u.pathname });
     if (LOGIN) return u.pathname.startsWith('/api/') ? send(res, 401, { error: '需要登录' }) : send(res, 302, '', 'text/plain', { location: '/login' });
     return send(res, 401, '<meta charset="utf-8"><body style="font:16px system-ui;padding:40px">需要访问口令。请用带 <code>?key=…</code> 的地址打开一次。</body>', 'text/html; charset=utf-8');
   }
@@ -396,6 +398,76 @@ async function handle(req, res) {
       send(res, 200, { ok: true });
     });
     return;
+  }
+  // 发布工作台：抓原帖、排草稿、预览。对外发布不在这里——发布走既有通道，由发布 bot 执行。
+  if (u.pathname === '/workbench') return send(res, 200, fs.readFileSync(path.join(DIR, 'web', 'workbench.html')), 'text/html; charset=utf-8');
+  if (u.pathname.startsWith('/workbench-file/')) {
+    const f = uploadPath(decodeURIComponent(u.pathname.slice('/workbench-file/'.length)));
+    if (!f) return send(res, 404, '');
+    const type = /\.png$/.test(f) ? 'image/png' : /\.gif$/.test(f) ? 'image/gif' : /\.webp$/.test(f) ? 'image/webp' : /\.mp4$/.test(f) ? 'video/mp4' : /\.mov$/.test(f) ? 'video/quicktime' : 'image/jpeg';
+    return send(res, 200, fs.readFileSync(f), type, { 'cache-control': 'max-age=3600' });
+  }
+  if (u.pathname.startsWith('/api/workbench/')) {
+    const action = u.pathname.slice('/api/workbench/'.length);
+    const sameSite = () => {
+      const origin = req.headers.origin;
+      const protocol = req.headers['x-forwarded-proto'] || (req.socket.encrypted || /https/.test(req.headers['cf-visitor'] || '') ? 'https' : 'http');
+      if (req.headers['sec-fetch-site'] === 'cross-site') return false;
+      if (origin && origin !== `${protocol}://${req.headers.host}`) return false;
+      return true;
+    };
+    const json = () => /^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '');
+    if (req.method === 'GET' && action === 'meta') return send(res, 200, { platforms: WB_PLATFORMS, maxUpload: MAX_UPLOAD });
+    if (req.method === 'GET' && action === 'drafts') return send(res, 200, { drafts: listDrafts() });
+    if (req.method === 'GET' && action === 'requests') return send(res, 200, { requests: listRequests() });
+    if (req.method === 'GET' && action === 'request') { const r = getRequest(u.searchParams.get('id')); return r ? send(res, 200, r) : send(res, 404, { error: '没有这条发布请求' }); }
+    if (req.method === 'GET' && action === 'draft') { const d = getDraft(u.searchParams.get('id')); return d ? send(res, 200, d) : send(res, 404, { error: '没有这条草稿' }); }
+    if (req.method === 'POST' && action === 'ai') return send(res, 501, { error: 'AI 改进还没接入：接口先占位，正文不会被改写。' });
+    if (req.method === 'POST' && action === 'fetch') {
+      if (!sameSite()) return send(res, 403, { error: '不接受其他网站发起的操作' });
+      if (!json()) return send(res, 415, { error: '请发送 JSON' });
+      return send(res, 200, await fetchOriginal((await readJson(req)).url));
+    }
+    if (req.method === 'POST' && action === 'draft') {
+      if (!sameSite()) return send(res, 403, { error: '不接受其他网站发起的操作' });
+      if (!json()) return send(res, 415, { error: '请发送 JSON' });
+      try { const d = saveDraft(await readJson(req, 400000)); return send(res, 200, { ok: true, id: d.id, draft: d }); }
+      catch (e) { return send(res, e.status || 400, { error: e.message || '草稿存不下' }); }
+    }
+    if (req.method === 'POST' && action === 'request') {
+      if (!sameSite()) return send(res, 403, { error: '不接受其他网站发起的操作' });
+      if (!json()) return send(res, 415, { error: '请发送 JSON' });
+      const body = await readJson(req, 400000);
+      const draft = body && body.draft ? body.draft : body;
+      const plats = (draft && Array.isArray(draft.platforms) ? draft.platforms : []).filter(p => WB_PLATFORMS.some(x => x.id === p));
+      if (!plats.length) return send(res, 400, { error: '先选至少一个平台' });
+      if (!String((draft && draft.text) || '').trim()) return send(res, 400, { error: '正文还是空的' });
+      const saved = saveDraft(draft), row = createRequest(saved);
+      return send(res, 200, { ok: true, id: row.id, draftId: saved.id, message: '已登记发布请求，等发布 bot 按既有通道执行。工作台不自己对外发布。' });
+    }
+    if (req.method === 'POST' && action === 'request-done') {
+      // 发布结果回写：发布 bot 发完（或失败）调这个，工作台只记结果，不自己发
+      if (!sameSite()) return send(res, 403, { error: '不接受其他网站发起的操作' });
+      if (!json()) return send(res, 415, { error: '请发送 JSON' });
+      const body = await readJson(req);
+      const id = String(body.id || '');
+      if (!id) return send(res, 400, { error: '缺少请求编号' });
+      if (!['published', 'failed'].includes(body.status)) return send(res, 400, { error: '状态只能是 published 或 failed' });
+      const url = body.url ? String(body.url) : '';
+      if (url && !/^https?:\/\//i.test(url)) return send(res, 400, { error: '链接要以 http(s):// 开头' });
+      const row = markRequestDone(id, body.status, url, body.note ? String(body.note) : '');
+      if (!row) return send(res, 404, { error: '没有这条发布请求' });
+      return send(res, 200, { ok: true, id, status: row.status, url: row.url, note: row.note, updatedAt: row.updatedAt });
+    }
+    if (req.method === 'POST' && action === 'upload') {
+      if (!sameSite()) return send(res, 403, { error: '不接受其他网站发起的操作' });
+      const chunks = []; let size = 0, tooBig = false;
+      for await (const chunk of req) { size += chunk.length; if (size > MAX_UPLOAD) { tooBig = true; continue; } chunks.push(chunk); }
+      if (tooBig) return send(res, 413, { error: '文件超过 200MB' });
+      try { const file = saveUpload(u.searchParams.get('name'), Buffer.concat(chunks)); return send(res, 200, { ok: true, ...file, url: '/workbench-file/' + encodeURIComponent(file.file) }); }
+      catch (e) { return send(res, e.status || 400, { error: e.message || '文件存不下' }); }
+    }
+    return send(res, 404, { error: 'not found' });
   }
   send(res, 404, { error: 'not found' });
 }
