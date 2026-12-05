@@ -11,7 +11,7 @@ import { review } from './review.mjs';
 import { accessEmail } from './access.mjs';
 import { readArchiveNotes, saveArchiveNotes } from './archive-notes.mjs';
 import { initLogin, sessionOk, handleLogin } from './login.mjs';
-import { PLATFORMS as WB_PLATFORMS, fetchOriginal, saveDraft, listDrafts, getDraft, createRequest, listRequests, saveUpload, uploadPath, MAX_UPLOAD } from './workbench.mjs';
+import { PLATFORMS as WB_PLATFORMS, fetchOriginal, saveDraft, listDrafts, getDraft, createRequest, listRequests, getRequest, saveUpload, uploadPath, MAX_UPLOAD } from './workbench.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(DIR, '..');
 let W = config.web || { port: 8787, key: '' };
@@ -420,6 +420,7 @@ async function handle(req, res) {
     if (req.method === 'GET' && action === 'meta') return send(res, 200, { platforms: WB_PLATFORMS, maxUpload: MAX_UPLOAD });
     if (req.method === 'GET' && action === 'drafts') return send(res, 200, { drafts: listDrafts() });
     if (req.method === 'GET' && action === 'requests') return send(res, 200, { requests: listRequests() });
+    if (req.method === 'GET' && action === 'request') { const r = getRequest(u.searchParams.get('id')); return r ? send(res, 200, r) : send(res, 404, { error: '没有这条发布请求' }); }
     if (req.method === 'GET' && action === 'draft') { const d = getDraft(u.searchParams.get('id')); return d ? send(res, 200, d) : send(res, 404, { error: '没有这条草稿' }); }
     if (req.method === 'POST' && action === 'ai') return send(res, 501, { error: 'AI 改进还没接入：接口先占位，正文不会被改写。' });
     if (req.method === 'POST' && action === 'fetch') {

@@ -128,6 +128,9 @@ test('草稿能存能取，发布请求只登记不自己发', () => {
   assert.equal(req.status, 'pending');
   assert.equal(req.draftId, draft.id);
   assert.equal(wb.listRequests()[0].id, req.id);
+  assert.deepEqual(wb.listRequests()[0].platforms, ['weibo', 'x']);
+  assert.equal(wb.getRequest(req.id).draft.text, '正文');
+  assert.equal(wb.getRequest('req_000000000000'), null);
   assert.equal(wb.getDraft('wb_000000000000'), null);
 });
 
@@ -184,6 +187,9 @@ test('网页接口：页面能开，草稿和发布请求走通，越权和不�
   assert.equal(req.ok, true);
   assert.match(req.message, /不自己对外发布/);
   assert.ok((await (await fetch(host + '/api/workbench/requests', { headers })).json()).requests.some((r) => r.id === req.id));
+  const one2 = await (await fetch(host + '/api/workbench/request?id=' + req.id, { headers })).json();
+  assert.equal(one2.draft.text, '正文');
+  assert.equal((await fetch(host + '/api/workbench/request?id=req_x', { headers })).status, 404);
 
   const ai = await post('/api/workbench/ai', { text: '正文' });
   assert.equal(ai.status, 501);

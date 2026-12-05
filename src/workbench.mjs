@@ -385,7 +385,19 @@ export function createRequest(draft) {
     .run(id, payload.draftId, JSON.stringify(payload), 'pending', ts);
   return payload;
 }
-export const listRequests = (n = 20) => db.prepare('SELECT id, draft_id, status, created_at FROM workbench_requests ORDER BY created_at DESC LIMIT ?').all(n);
+export function listRequests(n = 20) {
+  return db.prepare('SELECT id, draft_id, payload, status, created_at FROM workbench_requests ORDER BY created_at DESC LIMIT ?').all(n).map((r) => {
+    let draft = null;
+    try { draft = JSON.parse(r.payload).draft; } catch { /* 旧记录坏了就只给摘要 */ }
+    return { id: r.id, draftId: r.draft_id, status: r.status, createdAt: r.created_at,
+      title: (draft && draft.title) || '', platforms: (draft && draft.platforms) || [], chars: chars((draft && draft.text) || '') };
+  });
+}
+export function getRequest(id) {
+  const row = db.prepare('SELECT payload FROM workbench_requests WHERE id=?').get(String(id || ''));
+  if (!row) return null;
+  try { return JSON.parse(row.payload); } catch { return null; }
+}
 
 // ---------- 本地上传 ----------
 const ALLOWED = /\.(png|jpe?g|gif|webp|mp4|mov)$/i;
