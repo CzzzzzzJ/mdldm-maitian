@@ -162,6 +162,14 @@ test('原创草稿：没有原帖链接，标题从正文第一行来，附件�
   assert.equal(wb.listRequests()[0].id, req.id);
 });
 
+test('转载草稿也能带自己加的文件（配图改用我加的文件）', () => {
+  const draft = wb.saveDraft({ mode: 'repost', url: 'https://weibo.com/a/b', title: '标题', text: '正文', platforms: ['weibo'],
+    picture: { mode: 'upload', images: [], uploads: [{ name: '1.png', file: 'up_1.png', size: 10, type: 'image/png' }, { name: '2.png', file: 'up_2.png', size: 20, type: 'image/png' }] } });
+  assert.equal(draft.picture.mode, 'upload');
+  assert.equal(draft.picture.uploads.length, 2, '图片可以多张');
+  assert.equal(wb.getDraft(draft.id).picture.uploads[1].file, 'up_2.png');
+});
+
 test('原创的附件类型只能按内容类型来，别的值要丢掉', () => {
   const draft = wb.saveDraft({ mode: 'original', text: '正文', platforms: ['x'], contentType: '瞎写的类型',
     picture: { mode: '瞎写的', uploads: [{ name: 'a.png', file: 'up_a.png' }, { name: 'b.png', file: 'up_b.png' }] } });
@@ -199,7 +207,8 @@ test('网页接口：页面能开，草稿和发布请求走通，越权和不�
   const page = await fetch(host + '/workbench', { headers });
   assert.equal(page.status, 200);
   const html = await page.text();
-  assert.match(html, /发布工作台/);
+  assert.match(html, /每日发布会（orca版）/);
+  assert.match(html, /<title>每日发布会（orca版）<\/title>/);
   assert.match(html, /id="wb-url"/);
   assert.match(html, /id="wb-clear-url"/);
   assert.match(html, /id="wb-clear-text"/);
@@ -219,7 +228,7 @@ test('网页接口：页面能开，草稿和发布请求走通，越权和不�
   assert.match(html, /name="wb-mode" id="wb-mode-original"/);
   assert.match(html, /for="wb-mode-repost">转载原帖/);
   assert.match(html, /for="wb-mode-original">原创/);
-  // 原创面板：内容类型 / 平台 / 正文 / 配图视频
+  // 原创面板：内容类型 / 平台 / 正文 / 已选文件
   const orig = html.slice(html.indexOf('id="wb-panel-original"'));
   assert.match(orig, /name="wb-type" value="text"/);
   assert.match(orig, /name="wb-type" value="image"/);
@@ -227,10 +236,18 @@ test('网页接口：页面能开，草稿和发布请求走通，越权和不�
   assert.match(orig, /id="wb-chips-original"/);
   assert.match(orig, /id="wb-text-original"/);
   assert.match(orig, /id="wb-clear-text-original"/);
-  assert.match(orig, /name="wb-media" value="none"/);
-  assert.match(orig, /name="wb-media" value="images"/);
-  assert.match(orig, /name="wb-media" value="video"/);
+  assert.match(orig, /id="wb-files-original"/);
+  assert.doesNotMatch(orig, /name="wb-media"/, '第 4 步不再让人先选单选再找按钮');
   assert.doesNotMatch(orig, /id="wb-append"/, '「附原帖地址」只属于转载面板');
+  // 正文下面就有两个显眼的加文件按钮（两个面板都有）
+  assert.match(html, /id="wb-add-image-repost"[^>]*>＋ 添加图片/);
+  assert.match(html, /id="wb-add-video-repost"[^>]*>＋ 添加视频/);
+  assert.match(html, /id="wb-add-image-original"[^>]*>＋ 添加图片/);
+  assert.match(html, /id="wb-add-video-original"[^>]*>＋ 添加视频/);
+  assert.match(html, /id="wb-thumbs-repost"/);
+  assert.match(html, /id="wb-thumbs-original"/);
+  assert.match(html, /id="wb-file-image-original"[^>]*multiple/);
+  assert.doesNotMatch(html, /id="wb-file-video-original"[^>]*multiple/, '视频只能一个');
 
   assert.equal((await fetch(host + '/workbench')).status, 401, '没口令不许进');
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>发布工作台 · 麦田</title>
+<title>每日发布会（orca版）</title>
 <link rel="apple-touch-icon" href="/static/icon-180.png">
 <link rel="icon" href="/static/icon-180.png">
 <link rel="stylesheet" href="/static/mt.css">
@@ -35,6 +35,20 @@
 .wb-x:hover{background:rgba(0,0,0,.12);color:var(--t1)}
 .wb-x.text{position:static;transform:none;width:auto;height:auto;border-radius:999px;padding:4px 10px;font-size:12px;background:rgba(0,0,0,.05);color:var(--t2)}
 .wb-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.wb-add{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line2)}
+.wb-add .btn{font-weight:600}
+.wb-add-btn{background:rgba(0,113,227,.1);color:var(--accent)}
+.wb-add-btn:hover{background:rgba(0,113,227,.18)}
+.wb-thumbs{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.wb-thumb{position:relative;width:96px;height:96px;border-radius:12px;border:1px solid var(--line2);overflow:hidden;background:var(--bg)}
+.wb-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.wb-thumb-v{width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--t2);font-size:13px;background:linear-gradient(135deg,#eef4ff,#fdf0e3)}
+.wb-thumb .wb-x{right:4px;top:4px;transform:none;width:20px;height:20px;font-size:14px;background:rgba(255,255,255,.9)}
+.wb-files{margin-top:4px}
+.wb-file{display:flex;gap:10px;align-items:center;font-size:13px;padding:7px 0;border-top:1px solid var(--line)}
+.wb-file:first-child{border-top:0}
+.wb-file span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-file small{display:block;color:var(--t3);font-size:11px}
 .wb-hint{font-size:12px;color:var(--t3)}
 .wb-status{font-size:12.5px;border-radius:12px;padding:8px 11px;margin:10px 0 0;background:var(--info-bg);color:var(--info);line-height:1.6}
 .wb-status.bad{background:var(--crit-bg);color:var(--crit)}
@@ -111,7 +125,7 @@
   <div class="wb-col">
     <div class="wb-head">
       <a class="wb-back" href="/">← 回大屏</a>
-      <h1>发布工作台</h1>
+      <h1>每日发布会（orca版）</h1>
       <p class="wb-sub">粘贴原帖链接 → 选平台 → 改正文 → 出草稿，一次排好再发。也可以写自己的原创。</p>
     </div>
 
@@ -159,19 +173,24 @@
           <div><div class="wb-sw-t">正文末尾附原帖地址</div><div class="wb-sw-d">读者能点回原帖</div></div>
           <label class="wb-toggle"><input type="checkbox" class="switch" id="wb-append" aria-label="正文末尾附原帖地址" checked></label>
         </div>
+        <div class="wb-add">
+          <button class="btn wb-add-btn" id="wb-add-image-repost">＋ 添加图片</button>
+          <button class="btn wb-add-btn" id="wb-add-video-repost">＋ 添加视频</button>
+          <input type="file" id="wb-file-image-repost" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+          <input type="file" id="wb-file-video-repost" accept="video/mp4,video/quicktime" hidden>
+          <span class="wb-hint">图片可以多张，视频只能一个；加了文件会自动改用我加的文件。</span>
+        </div>
+        <div class="wb-thumbs" id="wb-thumbs-repost"></div>
       </section>
 
       <section class="panel wb-card">
         <h2><span><span class="wb-step">4</span> 配图</span></h2>
         <div class="wb-radios" id="wb-pics">
           <label class="wb-radio"><input type="radio" name="wb-pic" value="auto" checked>自动抓取原帖配图 <small>长图按平台比例自动裁</small></label>
-          <label class="wb-radio"><input type="radio" name="wb-pic" value="upload">本地上传 <small>支持 png / jpg / mp4</small></label>
+          <label class="wb-radio"><input type="radio" name="wb-pic" value="upload">用我加的文件 <small>第 3 步加的图片视频</small></label>
           <label class="wb-radio"><input type="radio" name="wb-pic" value="none">不配图 <small>只发正文</small></label>
         </div>
-        <div class="wb-row" id="wb-upload-row" hidden>
-          <input type="file" id="wb-file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/quicktime">
-          <span class="wb-hint" id="wb-file-note">选好文件会存到本机 data/workbench/uploads。</span>
-        </div>
+        <div class="wb-files" id="wb-files-repost"></div>
       </section>
     </div>
 
@@ -204,20 +223,20 @@
           <div><div class="wb-sw-t">AI 改进 / 增加内容</div><div class="wb-sw-d">不改事实，润色表达、补话题标签</div><div class="wb-note" id="wb-ai-note-original" hidden>接口还没接入（占位）：正文不会被改写。</div></div>
           <label class="wb-toggle"><input type="checkbox" class="switch" id="wb-ai-original" aria-label="AI 改进 / 增加内容"></label>
         </div>
+        <div class="wb-add">
+          <button class="btn wb-add-btn" id="wb-add-image-original">＋ 添加图片</button>
+          <button class="btn wb-add-btn" id="wb-add-video-original">＋ 添加视频</button>
+          <input type="file" id="wb-file-image-original" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+          <input type="file" id="wb-file-video-original" accept="video/mp4,video/quicktime" hidden>
+          <span class="wb-hint">图片可以多张，视频只能一个；加了文件，第 1 步的内容类型会自动跟着变。</span>
+        </div>
+        <div class="wb-thumbs" id="wb-thumbs-original"></div>
       </section>
 
       <section class="panel wb-card">
-        <h2><span><span class="wb-step">4</span> 配图 / 视频</span></h2>
-        <div class="wb-radios" id="wb-media">
-          <label class="wb-radio"><input type="radio" name="wb-media" value="none" checked>不上传（纯文本）</label>
-          <label class="wb-radio"><input type="radio" name="wb-media" value="images">上传图片（可多选）</label>
-          <label class="wb-radio"><input type="radio" name="wb-media" value="video">上传视频</label>
-        </div>
-        <div class="wb-row" id="wb-upload-original" hidden>
-          <input type="file" id="wb-file-original" accept="image/png,image/jpeg,image/gif,image/webp" multiple>
-          <span class="wb-hint" id="wb-file-note-original">选好文件会存到本机 data/workbench/uploads。</span>
-        </div>
-        <p class="wb-hint" id="wb-media-hint">按第 1 步选的类型上传；X 视频 ≤2:20，微博可长图。</p>
+        <h2><span><span class="wb-step">4</span> 已选文件</span></h2>
+        <div class="wb-files" id="wb-files-original"></div>
+        <p class="wb-hint">文件在第 3 步「＋ 添加图片 / ＋ 添加视频」里加；纯文本可以一个都不加。</p>
       </section>
     </div>
   </div>
@@ -280,15 +299,13 @@ let META = [];
 const S = {
   mode: 'repost',
   repost: { url: '', title: '', text: '', platforms: new Set(['weibo']), appendLink: true, ai: false, pic: 'auto', images: [], uploads: [], source: null, draftId: null, fetched: false },
-  original: { contentType: 'text', text: '', platforms: new Set(['weibo']), ai: false, media: 'none', uploads: [], draftId: null },
+  original: { contentType: 'text', text: '', platforms: new Set(['weibo']), ai: false, uploads: [], draftId: null },
 };
 const cur = () => S[S.mode];
 const metaOf = (id) => META.find((p) => p.id === id) || null;
 const names = (st) => [...st.platforms].map((id) => (metaOf(id) || {}).name || id);
 const isOriginal = () => S.mode === 'original';
-// 原创模式：内容类型决定能传什么
-const MEDIA_OF_TYPE = { text: ['none'], image: ['none', 'images'], video: ['none', 'video'] };
-const mediaAllowed = () => MEDIA_OF_TYPE[cur().contentType] || ['none'];
+const isVideoFile = (u) => !!(u && ((u.type || '').startsWith('video') || /\.(mp4|mov)$/i.test(u.name || '')));
 
 // 最终发出去的正文
 function finalText(st = cur()) {
@@ -298,14 +315,19 @@ function finalText(st = cur()) {
 }
 // 要带的图 / 视频
 function mediaList(st = cur()) {
-  if (isOriginal()) {
-    if (st.media === 'none') return [];
-    return st.uploads.map((u) => ({ kind: u.type && u.type.startsWith('video') ? 'video' : 'img', url: u.url, name: u.name }));
-  }
+  if (isOriginal()) return st.uploads.map((u) => ({ kind: isVideoFile(u) ? 'video' : 'img', url: u.url, name: u.name }));
   if (st.pic === 'none') return [];
-  if (st.pic === 'upload') return st.uploads.map((u) => ({ kind: u.type && u.type.startsWith('video') ? 'video' : 'img', url: u.url, name: u.name }));
+  if (st.pic === 'upload') return st.uploads.map((u) => ({ kind: isVideoFile(u) ? 'video' : 'img', url: u.url, name: u.name }));
   const img = st.images.find((u) => /^https?:\/\//.test(u || ''));
   return img ? [{ kind: 'img', url: img, name: '原帖配图' }] : [];
+}
+// 底栏里写的「配图：」
+function mediaLabel(st) {
+  const n = st.uploads.length, v = st.uploads.filter(isVideoFile).length;
+  if (isOriginal()) return !n ? '不上传' : v ? '视频' : `图片 ${n} 张`;
+  if (st.pic === 'none') return '不配图';
+  if (st.pic === 'upload') return !n ? '用我加的文件（还没加）' : v ? '视频' : `图片 ${n} 张`;
+  return '自动抓取';
 }
 function mediaHTML(list) {
   if (!list.length) return '';
@@ -357,24 +379,47 @@ function render() {
       : '点卡片即可多选。所选平台会各自适配字数与配图比例。';
   if (isOriginal()) $('#wb-legend-original').textContent = legend; else $('#wb-legend-repost').textContent = legend;
 
-  const mediaName = isOriginal()
-    ? { none: '不上传', images: `图片 ${st.uploads.length} 张`, video: st.uploads.length ? '视频' : '视频（未上传）' }[st.media]
-    : { auto: '自动抓取', upload: '本地上传', none: '不配图' }[st.pic];
+  const mediaName = mediaLabel(st);
   const state = st.platforms.size ? `已选 ${st.platforms.size} 个平台（${names(st).join('、')}）· 正文 ${chars(text)} 字 · 配图：${mediaName}` : '还没选平台';
   const missing = [];
   if (!isOriginal() && !st.url) missing.push('原帖链接');
   if (!st.text.trim()) missing.push('正文');
   if (!st.platforms.size) missing.push('平台');
-  if (isOriginal() && st.media !== 'none' && !st.uploads.length) missing.push(st.media === 'images' ? '图片' : '视频');
+  if (isOriginal()) {
+    if (st.contentType === 'image' && !st.uploads.filter((u) => !isVideoFile(u)).length) missing.push('图片');
+    if (st.contentType === 'video' && !st.uploads.filter(isVideoFile).length) missing.push('视频');
+  } else if (st.pic === 'upload' && !st.uploads.length) missing.push('文件');
   $('#wb-summary').textContent = missing.length ? `还缺 ${missing.join('、')} · ${state}` : state;
   $('#wb-publish').disabled = missing.length > 0;
   if (isOriginal()) $('#wb-ai-note-original').hidden = !st.ai; else $('#wb-ai-note').hidden = !st.ai;
 
+  paintFiles(S.repost, 'repost');
+  paintFiles(S.original, 'original');
+
   const steps = isOriginal() ? $('#wb-steps-original') : $('#wb-steps-repost');
   let on = 0;
-  if (isOriginal()) on = !st.platforms.size ? 1 : !st.text.trim() ? 2 : (st.media !== 'none' && !st.uploads.length) ? 3 : 4;
+  if (isOriginal()) on = !st.platforms.size ? 1 : !st.text.trim() ? 2 : (st.contentType !== 'text' && missing.length) ? 3 : 4;
   else on = !st.fetched ? 0 : !st.platforms.size ? 1 : !st.text.trim() ? 2 : (st.pic === 'upload' && !st.uploads.length) ? 3 : 4;
   [...steps.children].forEach((el, i) => el.classList.toggle('on', i === on));
+}
+
+// —— 已选文件：缩略图（第 3 步）+ 列表（第 4 步），两处都能删 ——
+function paintFiles(st, key) {
+  const thumbs = $(`#wb-thumbs-${key}`), files = $(`#wb-files-${key}`);
+  thumbs.innerHTML = st.uploads.map((u, i) => `<div class="wb-thumb">${isVideoFile(u) ? '<span class="wb-thumb-v">▶ 视频</span>' : `<img src="${esc(u.url)}" alt="${esc(u.name)}">`}<button class="wb-x" data-del="${i}" title="删除 ${esc(u.name)}" aria-label="删除 ${esc(u.name)}">×</button></div>`).join('');
+  files.innerHTML = st.uploads.length
+    ? st.uploads.map((u, i) => `<div class="wb-file"><span>${esc(u.name)}<small>${isVideoFile(u) ? '视频' : '图片'} · ${Math.round((u.size || 0) / 1024)}KB</small></span><button class="btn" data-del="${i}">删除</button></div>`).join('')
+    : `<p class="wb-hint">${key === 'repost' ? '还没有文件。在第 3 步点「＋ 添加图片 / ＋ 添加视频」。' : '还没有文件。在第 3 步点「＋ 添加图片 / ＋ 添加视频」；纯文本可以一个都不加。'}</p>`;
+  [thumbs, files].forEach((box) => box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => removeFile(st, +b.dataset.del))));
+}
+// 原创模式：内容类型跟着文件走
+function setType(st, type) {
+  st.contentType = type;
+  document.querySelectorAll('input[name="wb-type"]').forEach((el) => { el.checked = el.value === type; });
+  document.querySelectorAll('#wb-types .wb-radio').forEach((r) => r.classList.toggle('on', r.querySelector('input').checked));
+}
+function recomputeType(st) {
+  setType(st, st.uploads.some(isVideoFile) ? 'video' : st.uploads.length ? 'image' : 'text');
 }
 
 // —— 抓原帖（只有转载模式有） ——
@@ -409,7 +454,7 @@ function draftPayload() {
   return isOriginal()
     ? { mode: 'original', id: st.draftId || undefined, title: firstLine(st.text).slice(0, 40), text: st.text,
       platforms: [...st.platforms], aiImprove: st.ai, contentType: st.contentType,
-      picture: { mode: st.media, images: [], uploads } }
+      picture: { mode: st.uploads.some(isVideoFile) ? 'video' : st.uploads.length ? 'images' : 'none', images: [], uploads } }
     : { mode: 'repost', id: st.draftId || undefined, url: st.url, title: st.title, text: st.text,
       platforms: [...st.platforms], appendLink: st.appendLink, aiImprove: st.ai,
       picture: { mode: st.pic, images: st.images, uploads }, source: st.source };
@@ -438,12 +483,10 @@ async function openDraft(id) {
     const uploads = ((d.picture && d.picture.uploads) || []).map((u) => ({ ...u, url: '/workbench-file/' + encodeURIComponent(u.file) }));
     if (d.mode === 'original') {
       const st = S.original;
-      st.contentType = ['text', 'image', 'video'].includes(d.contentType) ? d.contentType : 'text';
       st.text = d.text || ''; st.platforms = new Set(d.platforms || []); st.ai = !!d.aiImprove;
-      st.media = (d.picture && d.picture.mode) || 'none'; st.uploads = uploads; st.draftId = d.id;
+      st.uploads = uploads; st.draftId = d.id;
+      setType(st, ['text', 'image', 'video'].includes(d.contentType) ? d.contentType : 'text');
       $('#wb-text-original').value = st.text; $('#wb-ai-original').checked = st.ai;
-      document.querySelectorAll('input[name="wb-type"]').forEach((el) => { el.checked = el.value === st.contentType; });
-      document.querySelectorAll('input[name="wb-media"]').forEach((el) => { el.checked = el.value === st.media; });
       switchMode('original');
     } else {
       const st = S.repost;
@@ -452,10 +495,9 @@ async function openDraft(id) {
       st.uploads = uploads; st.pic = (d.picture && d.picture.mode) || 'auto'; st.source = d.source || null; st.draftId = d.id; st.fetched = !!d.url;
       $('#wb-url').value = st.url; $('#wb-text').value = st.text; $('#wb-append').checked = st.appendLink; $('#wb-ai').checked = st.ai;
       document.querySelectorAll('input[name="wb-pic"]').forEach((el) => { el.checked = el.value === st.pic; });
-      $('#wb-upload-row').hidden = st.pic !== 'upload';
       switchMode('repost');
     }
-    renderAllChips(); renderMediaRows(); render();
+    renderAllChips(); render();
     toast('草稿已载入');
   } catch (e) { toast('草稿打不开：' + e.message); }
 }
@@ -504,9 +546,11 @@ async function sendRequest() {
   } catch (e) { toast('没登记上：' + e.message); }
 }
 
-// —— 本地上传 ——
-async function uploadFiles(files, st, note) {
-  note.textContent = `上传中：${files.map((f) => f.name).join('、')}`;
+// —— 加文件 / 删文件 ——
+async function addFiles(files, st, btn) {
+  if (!files.length) return;
+  const old = btn.textContent;
+  btn.disabled = true; btn.textContent = '上传中…';
   const done = [];
   for (const file of files) {
     try {
@@ -514,37 +558,33 @@ async function uploadFiles(files, st, note) {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || '上传失败');
       done.push({ name: j.name, file: j.file, size: j.size, type: file.type, url: j.url });
-    } catch (e) { note.textContent = `上传失败：${e.message}`; }
+    } catch (e) { toast(`${file.name}：${e.message}`); }
   }
+  btn.disabled = false; btn.textContent = old;
   if (!done.length) return;
-  const replace = isOriginal() ? st.media === 'video' : st.pic === 'upload';
-  st.uploads = replace ? done : st.uploads.concat(done);
-  note.textContent = `已上传：${done.map((u) => u.name).join('、')}`;
+  const video = done.some(isVideoFile);
+  if (video) st.uploads = [done.find(isVideoFile)];      // 视频只能一个
+  else st.uploads = st.uploads.concat(done);              // 图片可以多张
+  if (st === S.original) setType(st, video ? 'video' : 'image');
+  else { st.pic = 'upload'; document.querySelectorAll('input[name="wb-pic"]').forEach((el) => { el.checked = el.value === 'upload'; }); }
   render();
+  toast(video ? '已加一个视频，内容类型改成「文本 + 视频」' : `已加 ${done.length} 张图片`);
 }
-
-// —— 原创模式：内容类型和附件方式要对得上 ——
-function renderMediaRows() {
-  const st = S.original, allowed = mediaAllowed();
-  document.querySelectorAll('input[name="wb-media"]').forEach((el) => {
-    const ok = allowed.includes(el.value);
-    el.disabled = !ok;
-    el.closest('.wb-radio').classList.toggle('off', !ok);
-    el.closest('.wb-radio').classList.toggle('on', ok && el.checked);
-  });
-  const file = $('#wb-file-original');
-  file.multiple = st.media === 'images';
-  file.accept = st.media === 'video' ? 'video/mp4,video/quicktime' : 'image/png,image/jpeg,image/gif,image/webp';
-  $('#wb-upload-original').hidden = st.media === 'none';
-  $('#wb-media-hint').textContent = st.contentType === 'text' ? '纯文本：不带图不带视频。'
-    : st.contentType === 'image' ? '图片可以多张；X 视频 ≤2:20，微博可长图。'
-      : '视频只能一个；X 视频 ≤2:20，微博可长图。';
+function removeFile(st, index) {
+  if (!st.uploads[index]) return;
+  st.uploads.splice(index, 1);
+  if (st === S.original) recomputeType(st);
+  else if (!st.uploads.length && st.pic === 'upload') {
+    st.pic = 'auto';
+    document.querySelectorAll('input[name="wb-pic"]').forEach((el) => { el.checked = el.value === 'auto'; });
+  }
+  render();
 }
 function switchMode(mode) {
   S.mode = mode;
   const radio = mode === 'original' ? $('#wb-mode-original') : $('#wb-mode-repost');
   if (!radio.checked) radio.checked = true;
-  renderMediaRows(); render();
+  render();
 }
 
 // —— 事件 ——
@@ -567,29 +607,22 @@ $('#wb-ai-original').addEventListener('change', (e) => { S.original.ai = e.targe
 document.querySelectorAll('input[name="wb-pic"]').forEach((el) => el.addEventListener('change', () => {
   S.repost.pic = el.value;
   document.querySelectorAll('#wb-pics .wb-radio').forEach((r) => r.classList.toggle('on', r.querySelector('input').checked));
-  $('#wb-upload-row').hidden = S.repost.pic !== 'upload';
   render();
 }));
 document.querySelectorAll('input[name="wb-type"]').forEach((el) => el.addEventListener('change', () => {
-  S.original.contentType = el.value;
-  document.querySelectorAll('#wb-types .wb-radio').forEach((r) => r.classList.toggle('on', r.querySelector('input').checked));
-  if (!mediaAllowed().includes(S.original.media)) {
-    S.original.media = S.original.contentType === 'image' ? 'images' : S.original.contentType === 'video' ? 'video' : 'none';
-    document.querySelectorAll('input[name="wb-media"]').forEach((m) => { m.checked = m.value === S.original.media; });
-    S.original.uploads = [];
-    $('#wb-file-note-original').textContent = '选好文件会存到本机 data/workbench/uploads。';
-  }
-  renderMediaRows(); render();
+  setType(S.original, el.value);
+  render();
 }));
-document.querySelectorAll('input[name="wb-media"]').forEach((el) => el.addEventListener('change', () => {
-  S.original.media = el.value;
-  document.querySelectorAll('#wb-media .wb-radio').forEach((r) => r.classList.toggle('on', r.querySelector('input').checked));
-  S.original.uploads = [];   // 换了附件方式就重新选
-  $('#wb-file-note-original').textContent = '选好文件会存到本机 data/workbench/uploads。';
-  renderMediaRows(); render();
-}));
-$('#wb-file').addEventListener('change', (e) => { if (e.target.files && e.target.files[0]) uploadFiles([e.target.files[0]], S.repost, $('#wb-file-note')); });
-$('#wb-file-original').addEventListener('change', (e) => { if (e.target.files && e.target.files.length) uploadFiles([...e.target.files], S.original, $('#wb-file-note-original')); });
+// 加文件：两个模式都有，按钮就在正文下面
+const bindAdd = (btnId, inputId, st) => {
+  const btn = $(`#${btnId}`), input = $(`#${inputId}`);
+  btn.addEventListener('click', () => input.click());
+  input.addEventListener('change', (e) => { const files = [...(e.target.files || [])]; e.target.value = ''; if (files.length) addFiles(files, st, btn); });
+};
+bindAdd('wb-add-image-repost', 'wb-file-image-repost', S.repost);
+bindAdd('wb-add-video-repost', 'wb-file-video-repost', S.repost);
+bindAdd('wb-add-image-original', 'wb-file-image-original', S.original);
+bindAdd('wb-add-video-original', 'wb-file-video-original', S.original);
 $('#wb-save').addEventListener('click', saveDraft);
 $('#wb-publish').addEventListener('click', openConfirm);
 $('#wb-cancel').addEventListener('click', () => { $('#wb-modal').hidden = true; });
@@ -597,7 +630,7 @@ $('#wb-confirm').addEventListener('click', sendRequest);
 
 (async () => {
   try { const r = await api('/api/workbench/meta'); META = r.platforms || []; } catch { META = []; }
-  renderAllChips(); renderMediaRows(); render(); loadDrafts(); loadRequests();
+  renderAllChips(); render(); loadDrafts(); loadRequests();
 })();
 // 发布 bot 回写结果后，列表要能看到：过一会儿自己刷一下
 setInterval(() => { loadRequests(); loadDrafts(); }, 20000);

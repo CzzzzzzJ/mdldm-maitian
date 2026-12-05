@@ -63,5 +63,5 @@ node src/validate.mjs <工程目录>
 - 一个改动只做一件事。平台规则要同时对上三处：发布助手的 `PLATFORMS`、本仓库 `make-publish.mjs` 的字段提取、`skills/maitian-publish/SKILL.md` 的写法。采集器在 `src/metrics.mjs` 的 `collectors` 和 `src/followers.mjs`；新平台还要登记 `hub.mjs` 的 `ALL_IDS` / `LOGIN_PAGES` 和 `db.mjs` 的 `NAMES`。
 - 国内平台只填写、不点最终发布。小红书只读已渲染内容，不在页面里直接调它的接口。
 - 网页改动在 `src/web.mjs`（路由和数据）和 `src/web/board.html`、`pages.html`、`mt.js`、`mt.css`。页面口令是 `web.key`，没有口令的请求一律 401。默认只绑本机，启动日志不打印口令。
-- 发布工作台（`/workbench`）在 `src/workbench.mjs`（抓原帖、草稿、字数）和 `src/web/workbench.html`（页面）。它只排稿：抓链接、生成草稿、预览；「发布」只登记发布请求，不对外发。发布 bot 发完用 `POST /api/workbench/request-done`（`{id, status:"published"|"failed", url?, note?}`）回写结果，页面侧边栏看得到状态和链接。AI 改进是占位接口（501）。工作台的平台列表是排版用的，没有新增任何发布通道、登录态或采集器。页面顶部 tab 分「转载原帖」和「原创」两个模式，各存各的草稿（草稿里的 `mode` 字段区分）；只有转载模式有原帖链接和「附原帖地址」。
+- 发布工作台（`/workbench`）在 `src/workbench.mjs`（抓原帖、草稿、字数）和 `src/web/workbench.html`（页面）。它只排稿：抓链接、生成草稿、预览；「发布」只登记发布请求，不对外发。发布 bot 发完用 `POST /api/workbench/request-done`（`{id, status:"published"|"failed", url?, note?}`）回写结果，页面侧边栏看得到状态和链接。AI 改进是占位接口（501）。工作台的平台列表是排版用的，没有新增任何发布通道、登录态或采集器。页面顶部 tab 分「转载原帖」和「原创」两个模式，各存各的草稿（草稿里的 `mode` 字段区分）；只有转载模式有原帖链接和「附原帖地址」。两个模式的正文下面都有「＋ 添加图片 / ＋ 添加视频」按钮，图片可多张、视频只能一个，加了文件原创模式的内容类型自动跟着变。
 - 测试用 `node:test` + `node:assert/strict`。会碰本机已装插件或真实 `config.json` 的用例，用临时 `MAITIAN_CONFIG` / `MAITIAN_DB` 隔开。
