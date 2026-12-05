@@ -148,6 +148,7 @@ node src/hub.mjs doctor                 # 登录完检查各平台登录态和�
 
 - **两个模式**：「转载原帖」贴链接抓原帖，配图可以自动抓、本地上传或不配图，末尾能附原帖地址；「原创」自己写正文，先选内容类型（纯文本 / 文本 + 图片 / 文本 + 视频），图片可多张、视频只能一个。「附原帖地址」只属于转载，原创没有。两个模式共用右侧预览和底部操作条，各存各的草稿。
 - **只排稿，不发布**：「发布」按钮默认禁用，要二次确认，确认后只登记一条发布请求（`workbench_requests`），由发布 bot 按既有通道执行。工作台不碰任何平台的发布按钮。取请求：`GET /api/workbench/requests`（列表）、`GET /api/workbench/request?id=…`（整条草稿）。
+- **发布结果回写**：发布 bot 发完（或失败）调 `POST /api/workbench/request-done`，body 是 `{ id, status: "published" | "failed", url?, note? }`；工作台侧边栏的「发布请求」会显示待发布 / 已发布 / 失败和那条链接，每 20 秒自己刷一次。
 - **AI 改进 / 增加内容**：开关和界面都在，接口还没接（`POST /api/workbench/ai` 返回 501），正文不会被改写，也不会假装改过。
 - **抓不到就说清楚**：微博要过访客系统换 cookie，B站读公开页的初始状态，X 走 syndication / oEmbed，小红书和抖音常常要登录或有风控——抓不到会写明原因（已删除 / 要登录 / 网络不通），不会静默失败。
 - **草稿存在本机**：SQLite 的 `workbench_drafts`，本地上传的图片视频放在 `data/workbench/uploads/`。

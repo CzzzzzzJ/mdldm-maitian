@@ -85,6 +85,11 @@
 .wb-draft:first-of-type{border-top:0}
 .wb-draft span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb-draft small{display:block;color:var(--t3);font-size:11px}
+.wb-st{font-size:11px;padding:2px 8px;border-radius:999px;flex:none;white-space:nowrap}
+.wb-st.pending{background:rgba(0,0,0,.05);color:var(--t2)}
+.wb-st.published{background:var(--good-bg);color:var(--good)}
+.wb-st.failed{background:var(--crit-bg);color:var(--crit)}
+.wb-draft a.btn{text-decoration:none;padding:3px 10px;font-size:12px}
 .wb-mode-tag{font-size:10.5px;color:var(--t2);background:rgba(0,0,0,.05);border-radius:999px;padding:1px 7px;flex:none}
 .wb-bar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:12px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:20}
 .wb-bar .l{font-size:12.5px;color:var(--t2)}
@@ -232,6 +237,10 @@
     <div class="wb-drafts" id="wb-drafts" hidden>
       <h3>最近的草稿</h3>
       <div id="wb-draft-list"></div>
+    </div>
+    <div class="wb-drafts" id="wb-requests" hidden>
+      <h3>发布请求</h3>
+      <div id="wb-request-list"></div>
     </div>
   </aside>
 </div>
@@ -450,6 +459,22 @@ async function openDraft(id) {
     toast('草稿已载入');
   } catch (e) { toast('草稿打不开：' + e.message); }
 }
+// 发布请求：状态由发布 bot 回写（POST /api/workbench/request-done），这里只看
+const REQ_ST = { pending: '待发布', published: '已发布', failed: '失败' };
+async function loadRequests() {
+  try {
+    const r = await api('/api/workbench/requests');
+    const box = $('#wb-requests'), list = $('#wb-request-list');
+    if (!r.requests.length) { box.hidden = true; return; }
+    box.hidden = false;
+    list.innerHTML = r.requests.map((q) => {
+      const plats = (q.platforms || []).map((p) => (metaOf(p) || {}).name || p).join('、');
+      const note = q.note ? ` · ${q.note}` : '';
+      const link = q.url ? `<a class="btn" href="${esc(q.url)}" target="_blank" rel="noopener">链接</a>` : '';
+      return `<div class="wb-draft" title="${esc(q.note || '')}"><span class="wb-mode-tag">${q.mode === 'original' ? '原创' : '转载'}</span><span>${esc(q.title || '（无标题）')}<small>${esc(plats)} · ${esc(when(q.createdAt))}${esc(note)}</small></span><span class="wb-st ${esc(q.status)}">${esc(REQ_ST[q.status] || q.status)}</span>${link}</div>`;
+    }).join('');
+  } catch { /* 拿不到不影响排版 */ }
+}
 function openConfirm() {
   const st = cur(), text = finalText(st), list = mediaList(st);
   const noChannel = [...st.platforms].filter((id) => metaOf(id) && !metaOf(id).publisher).map((id) => metaOf(id).name);
@@ -475,6 +500,7 @@ async function sendRequest() {
     cur().draftId = r.draftId || cur().draftId;
     $('#wb-modal').hidden = true;
     toast(r.message || '已登记发布请求');
+    loadRequests();
   } catch (e) { toast('没登记上：' + e.message); }
 }
 
@@ -571,8 +597,10 @@ $('#wb-confirm').addEventListener('click', sendRequest);
 
 (async () => {
   try { const r = await api('/api/workbench/meta'); META = r.platforms || []; } catch { META = []; }
-  renderAllChips(); renderMediaRows(); render(); loadDrafts();
+  renderAllChips(); renderMediaRows(); render(); loadDrafts(); loadRequests();
 })();
+// 发布 bot 回写结果后，列表要能看到：过一会儿自己刷一下
+setInterval(() => { loadRequests(); loadDrafts(); }, 20000);
 </script>
 </body>
 </html>

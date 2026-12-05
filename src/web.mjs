@@ -11,7 +11,7 @@ import { review } from './review.mjs';
 import { accessEmail } from './access.mjs';
 import { readArchiveNotes, saveArchiveNotes } from './archive-notes.mjs';
 import { initLogin, sessionOk, handleLogin } from './login.mjs';
-import { PLATFORMS as WB_PLATFORMS, fetchOriginal, saveDraft, listDrafts, getDraft, createRequest, listRequests, getRequest, saveUpload, uploadPath, MAX_UPLOAD } from './workbench.mjs';
+import { PLATFORMS as WB_PLATFORMS, fetchOriginal, saveDraft, listDrafts, getDraft, createRequest, listRequests, getRequest, markRequestDone, saveUpload, uploadPath, MAX_UPLOAD } from './workbench.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(DIR, '..');
 let W = config.web || { port: 8787, key: '' };
@@ -444,6 +444,20 @@ async function handle(req, res) {
       if (!String((draft && draft.text) || '').trim()) return send(res, 400, { error: '正文还是空的' });
       const saved = saveDraft(draft), row = createRequest(saved);
       return send(res, 200, { ok: true, id: row.id, draftId: saved.id, message: '已登记发布请求，等发布 bot 按既有通道执行。工作台不自己对外发布。' });
+    }
+    if (req.method === 'POST' && action === 'request-done') {
+      // 发布结果回写：发布 bot 发完（或失败）调这个，工作台只记结果，不自己发
+      if (!sameSite()) return send(res, 403, { error: '不接受其他网站发起的操作' });
+      if (!json()) return send(res, 415, { error: '请发送 JSON' });
+      const body = await readJson(req);
+      const id = String(body.id || '');
+      if (!id) return send(res, 400, { error: '缺少请求编号' });
+      if (!['published', 'failed'].includes(body.status)) return send(res, 400, { error: '状态只能是 published 或 failed' });
+      const url = body.url ? String(body.url) : '';
+      if (url && !/^https?:\/\//i.test(url)) return send(res, 400, { error: '链接要以 http(s):// 开头' });
+      const row = markRequestDone(id, body.status, url, body.note ? String(body.note) : '');
+      if (!row) return send(res, 404, { error: '没有这条发布请求' });
+      return send(res, 200, { ok: true, id, status: row.status, url: row.url, note: row.note, updatedAt: row.updatedAt });
     }
     if (req.method === 'POST' && action === 'upload') {
       if (!sameSite()) return send(res, 403, { error: '不接受其他网站发起的操作' });

@@ -170,6 +170,25 @@ test('原创的附件类型只能按内容类型来，别的值要丢掉', () =>
   assert.equal(draft.picture.uploads.length, 2);
 });
 
+test('发布结果回写：请求能从待发布改成已发布/失败，并记下链接', () => {
+  const draft = wb.saveDraft({ mode: 'repost', url: 'https://weibo.com/a/b', title: '要发的稿子', text: '正文', platforms: ['weibo'] });
+  const req = wb.createRequest(draft);
+  assert.equal(req.status, 'pending');
+  assert.equal(wb.listRequests().find((r) => r.id === req.id).status, 'pending');
+  const done = wb.markRequestDone(req.id, 'published', 'https://weibo.com/1234/AbCd', '发完了');
+  assert.equal(done.status, 'published');
+  assert.equal(done.url, 'https://weibo.com/1234/AbCd');
+  assert.equal(done.note, '发完了');
+  const row = wb.listRequests().find((r) => r.id === req.id);
+  assert.equal(row.status, 'published');
+  assert.equal(row.url, 'https://weibo.com/1234/AbCd');
+  assert.equal(row.note, '发完了');
+  assert.equal(wb.getRequest(req.id).status, 'published');
+  const bad = wb.markRequestDone(req.id, '随便写的状态', 'https://x/1');
+  assert.equal(bad.status, 'failed', '只认 published 和 failed，其他当失败');
+  assert.equal(wb.markRequestDone('req_000000000000', 'published'), null, '没有这条请求就返回空');
+});
+
 test('网页接口：页面能开，草稿和发布请求走通，越权和不认的请求被挡住', async () => {
   const server = startWeb();
   await once(server, 'listening');
@@ -190,6 +209,11 @@ test('网页接口：页面能开，草稿和发布请求走通，越权和不�
   assert.match(html, /id="wb-publish" disabled/);
   assert.match(html, /接口还没接入/);
   assert.match(html, /工作台不自己对外发布/);
+  // 发布请求列表：状态和链接
+  assert.match(html, /id="wb-requests"/);
+  assert.match(html, /id="wb-request-list"/);
+  assert.match(html, /待发布/);
+  assert.match(html, /已发布/);
   // 顶部两个 tab：转载原帖 / 原创
   assert.match(html, /name="wb-mode" id="wb-mode-repost"/);
   assert.match(html, /name="wb-mode" id="wb-mode-original"/);
@@ -249,6 +273,25 @@ test('网页接口：页面能开，草稿和发布请求走通，越权和不�
   assert.equal(origReq.ok, true);
   const reqRow = await (await fetch(host + '/api/workbench/request?id=' + origReq.id, { headers })).json();
   assert.equal(reqRow.draft.mode, 'original');
+
+  // 发布结果回写
+  assert.equal((await post('/api/workbench/request-done', {})).status, 400);
+  assert.equal((await post('/api/workbench/request-done', { id: origReq.id, status: '乱写的' })).status, 400);
+  assert.equal((await post('/api/workbench/request-done', { id: origReq.id, status: 'published', url: '不是链接' })).status, 400);
+  assert.equal((await post('/api/workbench/request-done', { id: 'req_000000000000', status: 'published' })).status, 404);
+  assert.equal((await fetch(host + '/api/workbench/request-done', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"id":"x","status":"published"}' })).status, 401, '没口令不许回写');
+  const done = await (await post('/api/workbench/request-done', { id: origReq.id, status: 'published', url: 'https://x.com/a/status/1', note: '发完了' })).json();
+  assert.equal(done.ok, true);
+  assert.equal(done.status, 'published');
+  assert.equal(done.url, 'https://x.com/a/status/1');
+  const list = await (await fetch(host + '/api/workbench/requests', { headers })).json();
+  const row = list.requests.find((r) => r.id === origReq.id);
+  assert.equal(row.status, 'published');
+  assert.equal(row.url, 'https://x.com/a/status/1');
+  assert.equal(row.note, '发完了');
+  const failed = await (await post('/api/workbench/request-done', { id: origReq.id, status: 'failed', note: '审核没过' })).json();
+  assert.equal(failed.status, 'failed');
+  assert.equal((await (await fetch(host + '/api/workbench/requests', { headers })).json()).requests.find((r) => r.id === origReq.id).note, '审核没过');
 
   const bad = await (await post('/api/workbench/fetch', { url: 'https://example.com/x' })).json();
   assert.equal(bad.ok, false);

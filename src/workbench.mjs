@@ -392,23 +392,44 @@ export function getDraft(id) {
 export function createRequest(draft) {
   const id = idOf('req');
   const ts = nowIso();
-  const payload = { id, draftId: draft && draft.id ? draft.id : '', draft: draft || null, status: 'pending', createdAt: ts };
-  db.prepare('INSERT INTO workbench_requests (id, draft_id, payload, status, created_at) VALUES (?,?,?,?,?)')
-    .run(id, payload.draftId, JSON.stringify(payload), 'pending', ts);
+  const payload = { id, draftId: draft && draft.id ? draft.id : '', draft: draft || null, status: 'pending', url: '', note: '', createdAt: ts, updatedAt: ts };
+  db.prepare('INSERT INTO workbench_requests (id, draft_id, payload, status, url, note, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run(id, payload.draftId, JSON.stringify(payload), 'pending', '', '', ts, ts);
+  return payload;
+}
+// 发布结果回写：发布 bot 发完（或失败）把请求标掉，工作台只看得到，不自己发。
+export function markRequestDone(id, status, url = '', note = '') {
+  const key = String(id || '');
+  const row = db.prepare('SELECT payload FROM workbench_requests WHERE id=?').get(key);
+  if (!row) return null;
+  let payload = {};
+  try { payload = JSON.parse(row.payload) || {}; } catch { /* 旧记录坏了就重写一个 */ }
+  const next = status === 'published' ? 'published' : 'failed';
+  payload.id = payload.id || key;
+  payload.status = next;
+  payload.url = str(url, 500);
+  payload.note = str(note, 500);
+  payload.updatedAt = nowIso();
+  db.prepare('UPDATE workbench_requests SET status=?, payload=?, url=?, note=?, updated_at=? WHERE id=?')
+    .run(next, JSON.stringify(payload), payload.url, payload.note, payload.updatedAt, key);
   return payload;
 }
 export function listRequests(n = 20) {
-  return db.prepare('SELECT id, draft_id, payload, status, created_at FROM workbench_requests ORDER BY created_at DESC LIMIT ?').all(n).map((r) => {
+  return db.prepare('SELECT id, draft_id, payload, status, url, note, created_at, updated_at FROM workbench_requests ORDER BY created_at DESC LIMIT ?').all(n).map((r) => {
     let draft = null;
     try { draft = JSON.parse(r.payload).draft; } catch { /* 旧记录坏了就只给摘要 */ }
-    return { id: r.id, draftId: r.draft_id, status: r.status, createdAt: r.created_at,
-      title: (draft && draft.title) || '', platforms: (draft && draft.platforms) || [], chars: chars((draft && draft.text) || '') };
+    return { id: r.id, draftId: r.draft_id, status: r.status || 'pending', url: r.url || '', note: r.note || '',
+      createdAt: r.created_at, updatedAt: r.updated_at || r.created_at,
+      title: (draft && draft.title) || '', mode: (draft && draft.mode) || 'repost',
+      platforms: (draft && draft.platforms) || [], chars: chars((draft && draft.text) || '') };
   });
 }
 export function getRequest(id) {
-  const row = db.prepare('SELECT payload FROM workbench_requests WHERE id=?').get(String(id || ''));
+  const row = db.prepare('SELECT payload, status, url, note, updated_at FROM workbench_requests WHERE id=?').get(String(id || ''));
   if (!row) return null;
-  try { return JSON.parse(row.payload); } catch { return null; }
+  let payload = {};
+  try { payload = JSON.parse(row.payload) || {}; } catch { /* 旧记录坏了就只给库里这几列 */ }
+  return { ...payload, id: payload.id || String(id), status: row.status || 'pending', url: row.url || '', note: row.note || '', updatedAt: row.updated_at || '' };
 }
 
 // ---------- 本地上传 ----------
