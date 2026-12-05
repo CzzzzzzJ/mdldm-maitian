@@ -280,7 +280,7 @@ async function fetchPost() {
     setStatus(bits.join('，') + '。已填进第 3、4 步。', 'ok');
     render();
   } catch (e) { setStatus(e.message, 'bad'); }
-  finally { btn.disabled = false; btn.textContent = '抓取原帖'; }
+  finally { btn.disabled = false; btn.textContent = S.fetched ? '重新抓取' : '抓取原帖'; }
 }
 function setStatus(text, kind = '') { const el = $('#wb-status'); el.textContent = text; el.className = 'wb-status' + (kind ? ' ' + kind : ''); }
 
