@@ -17,6 +17,15 @@
 .wb-steps{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
 .wb-steps span{font-size:12px;color:var(--t3);border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 11px}
 .wb-steps span.on{color:#fff;background:var(--accent);border-color:transparent;font-weight:600}
+/* 顶部 tab：转载原帖 / 原创（radio 控制，不用脚本也能切） */
+.wb-mode{position:absolute;opacity:0;pointer-events:none;width:0;height:0}
+.wb-tabs{display:flex;gap:6px;background:rgba(0,0,0,.05);border-radius:12px;padding:4px;margin:0 0 16px}
+.wb-tabs label{flex:1;text-align:center;font-size:13.5px;padding:8px 10px;border-radius:9px;cursor:pointer;color:var(--t2);font-weight:600}
+#wb-mode-repost:checked ~ .wb-tabs label[for=wb-mode-repost],
+#wb-mode-original:checked ~ .wb-tabs label[for=wb-mode-original]{background:var(--card);color:var(--t1);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.wb-panel{display:none}
+#wb-mode-repost:checked ~ #wb-panel-repost{display:block}
+#wb-mode-original:checked ~ #wb-panel-original{display:block}
 .wb-card{padding:16px 18px;margin-bottom:14px}
 .wb-card h2{font:600 15px/1.3 -apple-system,"PingFang SC",sans-serif;margin:0 0 12px;display:flex;align-items:center;gap:8px;justify-content:space-between}
 .wb-step{background:var(--accent);color:#fff;border-radius:6px;font-size:12px;padding:1px 7px;font-weight:600}
@@ -54,6 +63,7 @@
 .wb-radio input{accent-color:var(--accent)}
 .wb-radio.on,.wb-radio:has(input:checked){border-color:var(--accent);background:rgba(0,113,227,.07)}
 .wb-radio small{color:var(--t3)}
+.wb-radio.off{opacity:.45;cursor:not-allowed}
 .wb-side{position:sticky;top:16px;display:flex;flex-direction:column;gap:14px}
 .wb-post{background:var(--card);border-radius:16px;padding:14px;box-shadow:var(--shadow)}
 .wb-post-head{display:flex;align-items:center;gap:10px;margin-bottom:9px}
@@ -75,6 +85,7 @@
 .wb-draft:first-of-type{border-top:0}
 .wb-draft span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb-draft small{display:block;color:var(--t3);font-size:11px}
+.wb-mode-tag{font-size:10.5px;color:var(--t2);background:rgba(0,0,0,.05);border-radius:999px;padding:1px 7px;flex:none}
 .wb-bar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:12px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:20}
 .wb-bar .l{font-size:12.5px;color:var(--t2)}
 .wb-bar .r{display:flex;gap:10px}
@@ -96,57 +107,114 @@
     <div class="wb-head">
       <a class="wb-back" href="/">← 回大屏</a>
       <h1>发布工作台</h1>
-      <p class="wb-sub">粘贴原帖链接 → 选平台 → 改正文 → 出草稿，一次排好再发。</p>
-      <div class="wb-steps" id="wb-steps">
-        <span class="on">1 原帖链接</span><span>2 发布平台</span><span>3 正文</span><span>4 配图</span><span>5 确认发布</span>
-      </div>
+      <p class="wb-sub">粘贴原帖链接 → 选平台 → 改正文 → 出草稿，一次排好再发。也可以写自己的原创。</p>
     </div>
 
-    <section class="panel wb-card">
-      <h2><span><span class="wb-step">1</span> 原帖链接</span></h2>
-      <div class="wb-field">
-        <input class="inp" type="url" id="wb-url" placeholder="https://weibo.com/…" aria-label="原帖链接">
-        <button class="wb-x" id="wb-clear-url" title="删除原帖链接" aria-label="删除原帖链接">×</button>
-      </div>
-      <div class="wb-row">
-        <button class="btn" id="wb-fetch">抓取原帖</button>
-        <span class="wb-hint">支持微博 / X / B站 / 小红书 / 抖音等公开链接</span>
-      </div>
-      <p class="wb-status" id="wb-status" role="status">尚未抓取：粘贴链接后点「抓取原帖」，我会带出标题、正文和配图。</p>
-    </section>
+    <input class="wb-mode" type="radio" name="wb-mode" id="wb-mode-repost" checked>
+    <input class="wb-mode" type="radio" name="wb-mode" id="wb-mode-original">
+    <div class="wb-tabs">
+      <label for="wb-mode-repost">转载原帖</label>
+      <label for="wb-mode-original">原创</label>
+    </div>
 
-    <section class="panel wb-card">
-      <h2><span><span class="wb-step">2</span> 发布平台</span></h2>
-      <div class="wb-chips" id="wb-chips"></div>
-      <p class="wb-legend" id="wb-legend">点卡片即可多选。所选平台会各自适配字数与配图比例。</p>
-    </section>
+    <!-- 转载原帖 -->
+    <div class="wb-panel" id="wb-panel-repost">
+      <div class="wb-steps" id="wb-steps-repost">
+        <span class="on">1 原帖链接</span><span>2 发布平台</span><span>3 正文</span><span>4 配图</span><span>5 确认发布</span>
+      </div>
 
-    <section class="panel wb-card">
-      <h2><span><span class="wb-step">3</span> 原帖正文</span><button class="wb-x text" id="wb-clear-text">× 删除</button></h2>
-      <textarea id="wb-text" placeholder="抓回来的正文会填在这里，可以直接改。"></textarea>
-      <p class="wb-count" id="wb-count"></p>
-      <div class="wb-swrow">
-        <div><div class="wb-sw-t">AI 改进 / 增加内容</div><div class="wb-sw-d">不改事实，润色表达、补话题标签</div><div class="wb-note" id="wb-ai-note" hidden>接口还没接入（占位）：正文不会被改写。</div></div>
-        <label class="wb-toggle"><input type="checkbox" class="switch" id="wb-ai" aria-label="AI 改进 / 增加内容"></label>
-      </div>
-      <div class="wb-swrow">
-        <div><div class="wb-sw-t">正文末尾附原帖地址</div><div class="wb-sw-d">读者能点回原帖</div></div>
-        <label class="wb-toggle"><input type="checkbox" class="switch" id="wb-append" aria-label="正文末尾附原帖地址" checked></label>
-      </div>
-    </section>
+      <section class="panel wb-card">
+        <h2><span><span class="wb-step">1</span> 原帖链接</span></h2>
+        <div class="wb-field">
+          <input class="inp" type="url" id="wb-url" placeholder="https://weibo.com/…" aria-label="原帖链接">
+          <button class="wb-x" id="wb-clear-url" title="删除原帖链接" aria-label="删除原帖链接">×</button>
+        </div>
+        <div class="wb-row">
+          <button class="btn" id="wb-fetch">抓取原帖</button>
+          <span class="wb-hint">支持微博 / X / B站 / 小红书 / 抖音等公开链接</span>
+        </div>
+        <p class="wb-status" id="wb-status" role="status">尚未抓取：粘贴链接后点「抓取原帖」，我会带出标题、正文和配图。</p>
+      </section>
 
-    <section class="panel wb-card">
-      <h2><span><span class="wb-step">4</span> 配图</span></h2>
-      <div class="wb-radios" id="wb-pics">
-        <label class="wb-radio"><input type="radio" name="wb-pic" value="auto" checked>自动抓取原帖配图 <small>长图按平台比例自动裁</small></label>
-        <label class="wb-radio"><input type="radio" name="wb-pic" value="upload">本地上传 <small>支持 png / jpg / mp4</small></label>
-        <label class="wb-radio"><input type="radio" name="wb-pic" value="none">不配图 <small>只发正文</small></label>
+      <section class="panel wb-card">
+        <h2><span><span class="wb-step">2</span> 发布平台</span></h2>
+        <div class="wb-chips" id="wb-chips-repost"></div>
+        <p class="wb-legend" id="wb-legend-repost">点卡片即可多选。所选平台会各自适配字数与配图比例。</p>
+      </section>
+
+      <section class="panel wb-card">
+        <h2><span><span class="wb-step">3</span> 原帖正文</span><button class="wb-x text" id="wb-clear-text">× 删除</button></h2>
+        <textarea id="wb-text" placeholder="抓回来的正文会填在这里，可以直接改。"></textarea>
+        <p class="wb-count" id="wb-count"></p>
+        <div class="wb-swrow">
+          <div><div class="wb-sw-t">AI 改进 / 增加内容</div><div class="wb-sw-d">不改事实，润色表达、补话题标签</div><div class="wb-note" id="wb-ai-note" hidden>接口还没接入（占位）：正文不会被改写。</div></div>
+          <label class="wb-toggle"><input type="checkbox" class="switch" id="wb-ai" aria-label="AI 改进 / 增加内容"></label>
+        </div>
+        <div class="wb-swrow">
+          <div><div class="wb-sw-t">正文末尾附原帖地址</div><div class="wb-sw-d">读者能点回原帖</div></div>
+          <label class="wb-toggle"><input type="checkbox" class="switch" id="wb-append" aria-label="正文末尾附原帖地址" checked></label>
+        </div>
+      </section>
+
+      <section class="panel wb-card">
+        <h2><span><span class="wb-step">4</span> 配图</span></h2>
+        <div class="wb-radios" id="wb-pics">
+          <label class="wb-radio"><input type="radio" name="wb-pic" value="auto" checked>自动抓取原帖配图 <small>长图按平台比例自动裁</small></label>
+          <label class="wb-radio"><input type="radio" name="wb-pic" value="upload">本地上传 <small>支持 png / jpg / mp4</small></label>
+          <label class="wb-radio"><input type="radio" name="wb-pic" value="none">不配图 <small>只发正文</small></label>
+        </div>
+        <div class="wb-row" id="wb-upload-row" hidden>
+          <input type="file" id="wb-file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/quicktime">
+          <span class="wb-hint" id="wb-file-note">选好文件会存到本机 data/workbench/uploads。</span>
+        </div>
+      </section>
+    </div>
+
+    <!-- 原创 -->
+    <div class="wb-panel" id="wb-panel-original">
+      <div class="wb-steps" id="wb-steps-original">
+        <span class="on">1 内容类型</span><span>2 发布平台</span><span>3 正文</span><span>4 配图 / 视频</span><span>5 确认发布</span>
       </div>
-      <div class="wb-row" id="wb-upload-row" hidden>
-        <input type="file" id="wb-file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/quicktime">
-        <span class="wb-hint" id="wb-file-note">选好文件会存到本机 data/workbench/uploads。</span>
-      </div>
-    </section>
+
+      <section class="panel wb-card">
+        <h2><span><span class="wb-step">1</span> 内容类型</span></h2>
+        <div class="wb-radios" id="wb-types">
+          <label class="wb-radio"><input type="radio" name="wb-type" value="text" checked>纯文本 <small>只有正文</small></label>
+          <label class="wb-radio"><input type="radio" name="wb-type" value="image">文本 + 图片 <small>可多图</small></label>
+          <label class="wb-radio"><input type="radio" name="wb-type" value="video">文本 + 视频 <small>单视频</small></label>
+        </div>
+      </section>
+
+      <section class="panel wb-card">
+        <h2><span><span class="wb-step">2</span> 发布平台</span></h2>
+        <div class="wb-chips" id="wb-chips-original"></div>
+        <p class="wb-legend" id="wb-legend-original">点卡片即可多选。所选平台会各自适配字数与配图比例。</p>
+      </section>
+
+      <section class="panel wb-card">
+        <h2><span><span class="wb-step">3</span> 正文</span><button class="wb-x text" id="wb-clear-text-original">× 删除</button></h2>
+        <textarea id="wb-text-original" placeholder="写你自己的内容…"></textarea>
+        <p class="wb-count" id="wb-count-original"></p>
+        <div class="wb-swrow">
+          <div><div class="wb-sw-t">AI 改进 / 增加内容</div><div class="wb-sw-d">不改事实，润色表达、补话题标签</div><div class="wb-note" id="wb-ai-note-original" hidden>接口还没接入（占位）：正文不会被改写。</div></div>
+          <label class="wb-toggle"><input type="checkbox" class="switch" id="wb-ai-original" aria-label="AI 改进 / 增加内容"></label>
+        </div>
+      </section>
+
+      <section class="panel wb-card">
+        <h2><span><span class="wb-step">4</span> 配图 / 视频</span></h2>
+        <div class="wb-radios" id="wb-media">
+          <label class="wb-radio"><input type="radio" name="wb-media" value="none" checked>不上传（纯文本）</label>
+          <label class="wb-radio"><input type="radio" name="wb-media" value="images">上传图片（可多选）</label>
+          <label class="wb-radio"><input type="radio" name="wb-media" value="video">上传视频</label>
+        </div>
+        <div class="wb-row" id="wb-upload-original" hidden>
+          <input type="file" id="wb-file-original" accept="image/png,image/jpeg,image/gif,image/webp" multiple>
+          <span class="wb-hint" id="wb-file-note-original">选好文件会存到本机 data/workbench/uploads。</span>
+        </div>
+        <p class="wb-hint" id="wb-media-hint">按第 1 步选的类型上传；X 视频 ≤2:20，微博可长图。</p>
+      </section>
+    </div>
   </div>
 
   <aside class="wb-side">
@@ -190,33 +258,52 @@
 
 <script>
 const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CJK = /[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/;
 const chars = (t) => Array.from(String(t || '').trim()).length;
 const xWeight = (t) => Array.from(String(t || '')).reduce((n, c) => n + (CJK.test(c) ? 2 : 1), 0);
 const when = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const firstLine = (t) => String(t || '').split('\n').map((s) => s.trim()).find(Boolean) || '';
 
 let META = [];
-const S = { url: '', title: '', text: '', platforms: new Set(['weibo']), appendLink: true, ai: false, pic: 'auto', images: [], upload: null, source: null, draftId: null, fetched: false };
+// 两个模式各存各的；预览和底栏跟着当前模式走
+const S = {
+  mode: 'repost',
+  repost: { url: '', title: '', text: '', platforms: new Set(['weibo']), appendLink: true, ai: false, pic: 'auto', images: [], uploads: [], source: null, draftId: null, fetched: false },
+  original: { contentType: 'text', text: '', platforms: new Set(['weibo']), ai: false, media: 'none', uploads: [], draftId: null },
+};
+const cur = () => S[S.mode];
 const metaOf = (id) => META.find((p) => p.id === id) || null;
-const names = () => [...S.platforms].map((id) => (metaOf(id) || {}).name || id);
+const names = (st) => [...st.platforms].map((id) => (metaOf(id) || {}).name || id);
+const isOriginal = () => S.mode === 'original';
+// 原创模式：内容类型决定能传什么
+const MEDIA_OF_TYPE = { text: ['none'], image: ['none', 'images'], video: ['none', 'video'] };
+const mediaAllowed = () => MEDIA_OF_TYPE[cur().contentType] || ['none'];
 
-// 最终发出去的正文：正文 + 可选的原帖地址
-function finalText() {
-  const base = S.text.replace(/\s+$/, '');
-  if (!S.appendLink || !S.url) return base;
-  return base ? `${base}\n\n原帖：${S.url}` : `原帖：${S.url}`;
+// 最终发出去的正文
+function finalText(st = cur()) {
+  const base = st.text.replace(/\s+$/, '');
+  if (isOriginal() || !st.appendLink || !st.url) return base;
+  return base ? `${base}\n\n原帖：${st.url}` : `原帖：${st.url}`;
 }
-function picture() {
-  if (S.pic === 'none') return null;
-  if (S.pic === 'upload') return S.upload ? { kind: S.upload.type && S.upload.type.startsWith('video') ? 'video' : 'img', url: S.upload.url, name: S.upload.name } : null;
-  const img = S.images.find((u) => /^https?:\/\//.test(u || ''));
-  return img ? { kind: 'img', url: img, name: '原帖配图' } : null;
+// 要带的图 / 视频
+function mediaList(st = cur()) {
+  if (isOriginal()) {
+    if (st.media === 'none') return [];
+    return st.uploads.map((u) => ({ kind: u.type && u.type.startsWith('video') ? 'video' : 'img', url: u.url, name: u.name }));
+  }
+  if (st.pic === 'none') return [];
+  if (st.pic === 'upload') return st.uploads.map((u) => ({ kind: u.type && u.type.startsWith('video') ? 'video' : 'img', url: u.url, name: u.name }));
+  const img = st.images.find((u) => /^https?:\/\//.test(u || ''));
+  return img ? [{ kind: 'img', url: img, name: '原帖配图' }] : [];
 }
-function imgHTML(p) {
-  if (!p) return '';
-  const body = p.kind === 'video' ? `<video src="${esc(p.url)}" controls playsinline></video>` : `<img src="${esc(p.url)}" alt="${esc(p.name)}">`;
-  return `${body}<p class="wb-post-tag">${esc(p.name)}${S.pic === 'auto' && S.images.length > 1 ? ` · 共 ${S.images.length} 张` : ''}</p>`;
+function mediaHTML(list) {
+  if (!list.length) return '';
+  const body = list.slice(0, 4).map((p) => p.kind === 'video'
+    ? `<video src="${esc(p.url)}" controls playsinline></video>`
+    : `<img src="${esc(p.url)}" alt="${esc(p.name)}">`).join('');
+  return `${body}<p class="wb-post-tag">${list.length > 1 ? `共 ${list.length} 个文件` : esc(list[0].name)}</p>`;
 }
 function toast(t, ms = 2600) { const d = document.createElement('div'); d.className = 'wb-toast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), ms); }
 async function api(p, body) {
@@ -226,45 +313,62 @@ async function api(p, body) {
   return j;
 }
 
-// —— 平台卡片 ——
-function renderChips() {
-  $('#wb-chips').innerHTML = META.map((p) => `<label class="wb-chip${S.platforms.has(p.id) ? ' on' : ''}"><input type="checkbox" value="${esc(p.id)}"${S.platforms.has(p.id) ? ' checked' : ''}><span>${esc(p.name)}</span><span class="wb-lim">${esc(p.cap)}</span>${p.publisher ? '' : '<span class="wb-tag">仅草稿</span>'}</label>`).join('');
-  $('#wb-chips').querySelectorAll('input').forEach((el) => el.addEventListener('change', () => {
-    el.checked ? S.platforms.add(el.value) : S.platforms.delete(el.value);
-    renderChips(); render();
+// —— 平台卡片（两个模式各一份） ——
+function renderChips(box, st) {
+  box.innerHTML = META.map((p) => `<label class="wb-chip${st.platforms.has(p.id) ? ' on' : ''}"><input type="checkbox" value="${esc(p.id)}"${st.platforms.has(p.id) ? ' checked' : ''}><span>${esc(p.name)}</span><span class="wb-lim">${esc(p.cap)}</span>${p.publisher ? '' : '<span class="wb-tag">仅草稿</span>'}</label>`).join('');
+  box.querySelectorAll('input').forEach((el) => el.addEventListener('change', () => {
+    el.checked ? st.platforms.add(el.value) : st.platforms.delete(el.value);
+    renderChips(box, st); render();
   }));
+}
+function renderAllChips() {
+  renderChips($('#wb-chips-repost'), S.repost);
+  renderChips($('#wb-chips-original'), S.original);
 }
 
 // —— 实时预览 ——
 function render() {
-  const text = finalText();
+  const st = cur(), text = finalText(st), list = mediaList(st);
   $('#wb-text-weibo').textContent = text;
   $('#wb-text-x').textContent = text;
-  const p = picture();
-  $('#wb-img-weibo').innerHTML = imgHTML(p);
-  $('#wb-img-x').innerHTML = imgHTML(p);
+  const html = mediaHTML(list);
+  $('#wb-img-weibo').innerHTML = html;
+  $('#wb-img-x').innerHTML = html;
   const w = xWeight(text);
   $('#wb-count-x').innerHTML = `X <b class="${w > 280 ? 'over' : ''}">${w}</b>/280${w > 280 ? ' · 超了' : ''}`;
-  const counts = [...S.platforms].map((id) => metaOf(id)).filter(Boolean).map((m) => {
+  const counts = [...st.platforms].map((id) => metaOf(id)).filter(Boolean).map((m) => {
     if (!m.limit) return `${esc(m.name)} ∞`;
     const used = m.id === 'x' ? xWeight(text) : chars(text);
     return `${esc(m.name)} <b class="${used > m.limit ? 'over' : ''}">${used}</b>/${m.limit}`;
   });
-  $('#wb-count').innerHTML = `正文 <b>${chars(text)}</b> 字${counts.length ? '　·　' + counts.join('　·　') : ''}`;
-  $('#wb-legend').textContent = !META.length ? '平台列表没拿到，刷新一下页面。'
-    : S.platforms.size ? `已选 ${S.platforms.size} 个平台（${names().join('、')}）。所选平台会各自适配字数与配图比例。`
+  const countLine = `正文 <b>${chars(text)}</b> 字${counts.length ? '　·　' + counts.join('　·　') : ''}`;
+  if (isOriginal()) $('#wb-count-original').innerHTML = countLine; else $('#wb-count').innerHTML = countLine;
+  const legend = !META.length ? '平台列表没拿到，刷新一下页面。'
+    : st.platforms.size ? `已选 ${st.platforms.size} 个平台（${names(st).join('、')}）。所选平台会各自适配字数与配图比例。`
       : '点卡片即可多选。所选平台会各自适配字数与配图比例。';
-  const picName = { auto: '自动抓取', upload: '本地上传', none: '不配图' }[S.pic];
-  const state = S.platforms.size ? `已选 ${S.platforms.size} 个平台（${names().join('、')}）· 正文 ${chars(text)} 字 · 配图：${picName}` : '还没选平台';
-  const missing = [!S.url && '原帖链接', !S.text.trim() && '正文', !S.platforms.size && '平台'].filter(Boolean);
+  if (isOriginal()) $('#wb-legend-original').textContent = legend; else $('#wb-legend-repost').textContent = legend;
+
+  const mediaName = isOriginal()
+    ? { none: '不上传', images: `图片 ${st.uploads.length} 张`, video: st.uploads.length ? '视频' : '视频（未上传）' }[st.media]
+    : { auto: '自动抓取', upload: '本地上传', none: '不配图' }[st.pic];
+  const state = st.platforms.size ? `已选 ${st.platforms.size} 个平台（${names(st).join('、')}）· 正文 ${chars(text)} 字 · 配图：${mediaName}` : '还没选平台';
+  const missing = [];
+  if (!isOriginal() && !st.url) missing.push('原帖链接');
+  if (!st.text.trim()) missing.push('正文');
+  if (!st.platforms.size) missing.push('平台');
+  if (isOriginal() && st.media !== 'none' && !st.uploads.length) missing.push(st.media === 'images' ? '图片' : '视频');
   $('#wb-summary').textContent = missing.length ? `还缺 ${missing.join('、')} · ${state}` : state;
-  $('#wb-publish').disabled = !(S.url && S.text.trim() && S.platforms.size);
-  $('#wb-ai-note').hidden = !S.ai;
-  const on = !S.fetched ? 0 : !S.platforms.size ? 1 : !S.text.trim() ? 2 : (S.pic === 'upload' && !S.upload) ? 3 : 4;
-  [...$('#wb-steps').children].forEach((el, i) => el.classList.toggle('on', i === on));
+  $('#wb-publish').disabled = missing.length > 0;
+  if (isOriginal()) $('#wb-ai-note-original').hidden = !st.ai; else $('#wb-ai-note').hidden = !st.ai;
+
+  const steps = isOriginal() ? $('#wb-steps-original') : $('#wb-steps-repost');
+  let on = 0;
+  if (isOriginal()) on = !st.platforms.size ? 1 : !st.text.trim() ? 2 : (st.media !== 'none' && !st.uploads.length) ? 3 : 4;
+  else on = !st.fetched ? 0 : !st.platforms.size ? 1 : !st.text.trim() ? 2 : (st.pic === 'upload' && !st.uploads.length) ? 3 : 4;
+  [...steps.children].forEach((el, i) => el.classList.toggle('on', i === on));
 }
 
-// —— 抓原帖 ——
+// —— 抓原帖（只有转载模式有） ——
 async function fetchPost() {
   const url = $('#wb-url').value.trim();
   if (!url) { setStatus('还没填链接。先把原帖链接粘进来。', 'bad'); return; }
@@ -274,33 +378,37 @@ async function fetchPost() {
   try {
     const r = await api('/api/workbench/fetch', { url });
     if (!r.ok) { setStatus(r.error || '没抓到。', 'bad'); return; }
-    S.url = url; S.title = r.title || ''; S.text = r.text || ''; S.images = (r.images || []).filter((u) => /^https?:\/\//.test(u || ''));
-    S.source = { platform: r.platform, author: r.author, fetchedAt: r.fetchedAt, url: r.url || url };
-    S.fetched = true;
+    const st = S.repost;
+    st.url = url; st.title = r.title || ''; st.text = r.text || ''; st.images = (r.images || []).filter((u) => /^https?:\/\//.test(u || ''));
+    st.source = { platform: r.platform, author: r.author, fetchedAt: r.fetchedAt, url: r.url || url };
+    st.fetched = true;
     const bits = [`已抓取：${r.title || '（无标题）'}`];
     if (r.author) bits.push(`作者 ${r.author}`);
     bits.push(`正文 ${chars(r.text)} 字`);
-    if (S.images.length) bits.push(`配图 ${S.images.length} 张`);
+    if (st.images.length) bits.push(`配图 ${st.images.length} 张`);
     setStatus(bits.join('，') + '。已填进第 3、4 步。', 'ok');
     render();
   } catch (e) { setStatus(e.message, 'bad'); }
-  finally { btn.disabled = false; btn.textContent = S.fetched ? '重新抓取' : '抓取原帖'; }
+  finally { btn.disabled = false; btn.textContent = S.repost.fetched ? '重新抓取' : '抓取原帖'; }
 }
 function setStatus(text, kind = '') { const el = $('#wb-status'); el.textContent = text; el.className = 'wb-status' + (kind ? ' ' + kind : ''); }
 
 // —— 存草稿 / 发布请求 ——
 function draftPayload() {
-  return {
-    id: S.draftId || undefined, url: S.url, title: S.title, text: S.text,
-    platforms: [...S.platforms], appendLink: S.appendLink, aiImprove: S.ai,
-    picture: { mode: S.pic, images: S.images, upload: S.upload ? { name: S.upload.name, file: S.upload.file, size: S.upload.size, type: S.upload.type } : null },
-    source: S.source,
-  };
+  const st = cur();
+  const uploads = st.uploads.map((u) => ({ name: u.name, file: u.file, size: u.size, type: u.type }));
+  return isOriginal()
+    ? { mode: 'original', id: st.draftId || undefined, title: firstLine(st.text).slice(0, 40), text: st.text,
+      platforms: [...st.platforms], aiImprove: st.ai, contentType: st.contentType,
+      picture: { mode: st.media, images: [], uploads } }
+    : { mode: 'repost', id: st.draftId || undefined, url: st.url, title: st.title, text: st.text,
+      platforms: [...st.platforms], appendLink: st.appendLink, aiImprove: st.ai,
+      picture: { mode: st.pic, images: st.images, uploads }, source: st.source };
 }
 async function saveDraft() {
   try {
     const r = await api('/api/workbench/draft', draftPayload());
-    S.draftId = r.id;
+    cur().draftId = r.id;
     toast('草稿已存：' + r.id);
     loadDrafts();
   } catch (e) { toast('草稿没存上：' + e.message); }
@@ -311,77 +419,151 @@ async function loadDrafts() {
     const box = $('#wb-drafts'), list = $('#wb-draft-list');
     if (!r.drafts.length) { box.hidden = true; return; }
     box.hidden = false;
-    list.innerHTML = r.drafts.map((d) => `<div class="wb-draft"><span>${esc(d.title || '（无标题）')}<small>${esc(when(d.updated_at))}</small></span><button class="btn" data-draft="${esc(d.id)}">载入</button></div>`).join('');
+    list.innerHTML = r.drafts.map((d) => `<div class="wb-draft"><span class="wb-mode-tag">${d.mode === 'original' ? '原创' : '转载'}</span><span>${esc(d.title || '（无标题）')}<small>${esc(when(d.updated_at))}</small></span><button class="btn" data-draft="${esc(d.id)}">载入</button></div>`).join('');
     list.querySelectorAll('[data-draft]').forEach((b) => b.addEventListener('click', () => openDraft(b.dataset.draft)));
   } catch { /* 草稿列表拿不到不影响排版 */ }
 }
 async function openDraft(id) {
   try {
     const d = await api('/api/workbench/draft?id=' + encodeURIComponent(id));
-    S.url = d.url || ''; S.title = d.title || ''; S.text = d.text || ''; S.platforms = new Set(d.platforms || []);
-    S.appendLink = d.appendLink !== false; S.ai = !!d.aiImprove; S.images = (d.picture && d.picture.images) || [];
-    S.upload = d.picture && d.picture.upload ? { ...d.picture.upload, url: '/workbench-file/' + encodeURIComponent(d.picture.upload.file) } : null;
-    S.pic = (d.picture && d.picture.mode) || 'auto'; S.source = d.source || null; S.draftId = d.id; S.fetched = !!d.url;
-    $('#wb-url').value = S.url; $('#wb-text').value = S.text; $('#wb-append').checked = S.appendLink; $('#wb-ai').checked = S.ai;
-    document.querySelectorAll('input[name="wb-pic"]').forEach((el) => { el.checked = el.value === S.pic; });
-    renderChips(); render(); $('#wb-upload-row').hidden = S.pic !== 'upload';
+    const uploads = ((d.picture && d.picture.uploads) || []).map((u) => ({ ...u, url: '/workbench-file/' + encodeURIComponent(u.file) }));
+    if (d.mode === 'original') {
+      const st = S.original;
+      st.contentType = ['text', 'image', 'video'].includes(d.contentType) ? d.contentType : 'text';
+      st.text = d.text || ''; st.platforms = new Set(d.platforms || []); st.ai = !!d.aiImprove;
+      st.media = (d.picture && d.picture.mode) || 'none'; st.uploads = uploads; st.draftId = d.id;
+      $('#wb-text-original').value = st.text; $('#wb-ai-original').checked = st.ai;
+      document.querySelectorAll('input[name="wb-type"]').forEach((el) => { el.checked = el.value === st.contentType; });
+      document.querySelectorAll('input[name="wb-media"]').forEach((el) => { el.checked = el.value === st.media; });
+      switchMode('original');
+    } else {
+      const st = S.repost;
+      st.url = d.url || ''; st.title = d.title || ''; st.text = d.text || ''; st.platforms = new Set(d.platforms || []);
+      st.appendLink = d.appendLink !== false; st.ai = !!d.aiImprove; st.images = (d.picture && d.picture.images) || [];
+      st.uploads = uploads; st.pic = (d.picture && d.picture.mode) || 'auto'; st.source = d.source || null; st.draftId = d.id; st.fetched = !!d.url;
+      $('#wb-url').value = st.url; $('#wb-text').value = st.text; $('#wb-append').checked = st.appendLink; $('#wb-ai').checked = st.ai;
+      document.querySelectorAll('input[name="wb-pic"]').forEach((el) => { el.checked = el.value === st.pic; });
+      $('#wb-upload-row').hidden = st.pic !== 'upload';
+      switchMode('repost');
+    }
+    renderAllChips(); renderMediaRows(); render();
     toast('草稿已载入');
   } catch (e) { toast('草稿打不开：' + e.message); }
 }
 function openConfirm() {
-  const plats = names();
-  const noChannel = [...S.platforms].filter((id) => metaOf(id) && !metaOf(id).publisher).map((id) => metaOf(id).name);
-  const over = [...S.platforms].map((id) => metaOf(id)).filter((m) => m && m.limit && (m.id === 'x' ? xWeight(finalText()) : chars(finalText())) > m.limit)
-    .map((m) => `${m.name} 超了字数（${m.id === 'x' ? xWeight(finalText()) : chars(finalText())}/${m.limit}）`);
+  const st = cur(), text = finalText(st), list = mediaList(st);
+  const noChannel = [...st.platforms].filter((id) => metaOf(id) && !metaOf(id).publisher).map((id) => metaOf(id).name);
+  const over = [...st.platforms].map((id) => metaOf(id)).filter((m) => m && m.limit && (m.id === 'x' ? xWeight(text) : chars(text)) > m.limit)
+    .map((m) => `${m.name} 超了字数（${m.id === 'x' ? xWeight(text) : chars(text)}/${m.limit}）`);
+  const rows = [
+    `模式：${isOriginal() ? '原创' : '转载原帖'}`,
+    `平台：${names(st).join('、')}`,
+    `正文：${chars(text)} 字`,
+    isOriginal() ? `内容类型：${{ text: '纯文本', image: '文本 + 图片', video: '文本 + 视频' }[st.contentType]}` : `配图：${{ auto: '自动抓取原帖配图', upload: '本地上传', none: '不配图' }[st.pic]}`,
+    list.length ? `附件：${list.length} 个` : '',
+    st.ai ? 'AI 改进：接口还没接入，正文按现在这版发' : '',
+  ];
   $('#wb-dialog-text').textContent = '工作台不自己对外发布：确认后登记一条发布请求，由发布 bot 按既有通道执行。';
-  $('#wb-dialog-list').innerHTML = [`平台：${plats.join('、')}`, `正文：${chars(finalText())} 字`, `配图：${{ auto: '自动抓取原帖配图', upload: '本地上传', none: '不配图' }[S.pic]}`,
-    S.ai ? 'AI 改进：接口还没接入，正文按现在这版发' : '']
-    .concat(over.length ? [`注意：${over.join('、')}`] : [])
-    .concat(noChannel.length ? [`注意：${noChannel.join('、')} 麦田暂无发布通道，只能出草稿`] : []).filter(Boolean).map((t) => `<li>${esc(t)}</li>`).join('');
+  $('#wb-dialog-list').innerHTML = rows.concat(over.length ? [`注意：${over.join('、')}`] : [])
+    .concat(noChannel.length ? [`注意：${noChannel.join('、')} 麦田暂无发布通道，只能出草稿`] : [])
+    .filter(Boolean).map((t) => `<li>${esc(t)}</li>`).join('');
   $('#wb-modal').hidden = false;
 }
 async function sendRequest() {
   try {
     const r = await api('/api/workbench/request', { draft: draftPayload() });
-    S.draftId = r.draftId || S.draftId;
+    cur().draftId = r.draftId || cur().draftId;
     $('#wb-modal').hidden = true;
     toast(r.message || '已登记发布请求');
   } catch (e) { toast('没登记上：' + e.message); }
 }
 
 // —— 本地上传 ——
-async function upload(file) {
-  const note = $('#wb-file-note');
-  note.textContent = `上传中：${file.name}`;
-  try {
-    const r = await fetch('/api/workbench/upload?name=' + encodeURIComponent(file.name), { method: 'POST', body: file });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || '上传失败');
-    S.upload = { name: j.name, file: j.file, size: j.size, type: file.type, url: j.url };
-    note.textContent = `已上传：${j.name}（${Math.round(j.size / 1024)}KB）`;
-    render();
-  } catch (e) { note.textContent = '上传失败：' + e.message; }
+async function uploadFiles(files, st, note) {
+  note.textContent = `上传中：${files.map((f) => f.name).join('、')}`;
+  const done = [];
+  for (const file of files) {
+    try {
+      const r = await fetch('/api/workbench/upload?name=' + encodeURIComponent(file.name), { method: 'POST', body: file });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || '上传失败');
+      done.push({ name: j.name, file: j.file, size: j.size, type: file.type, url: j.url });
+    } catch (e) { note.textContent = `上传失败：${e.message}`; }
+  }
+  if (!done.length) return;
+  const replace = isOriginal() ? st.media === 'video' : st.pic === 'upload';
+  st.uploads = replace ? done : st.uploads.concat(done);
+  note.textContent = `已上传：${done.map((u) => u.name).join('、')}`;
+  render();
+}
+
+// —— 原创模式：内容类型和附件方式要对得上 ——
+function renderMediaRows() {
+  const st = S.original, allowed = mediaAllowed();
+  document.querySelectorAll('input[name="wb-media"]').forEach((el) => {
+    const ok = allowed.includes(el.value);
+    el.disabled = !ok;
+    el.closest('.wb-radio').classList.toggle('off', !ok);
+    el.closest('.wb-radio').classList.toggle('on', ok && el.checked);
+  });
+  const file = $('#wb-file-original');
+  file.multiple = st.media === 'images';
+  file.accept = st.media === 'video' ? 'video/mp4,video/quicktime' : 'image/png,image/jpeg,image/gif,image/webp';
+  $('#wb-upload-original').hidden = st.media === 'none';
+  $('#wb-media-hint').textContent = st.contentType === 'text' ? '纯文本：不带图不带视频。'
+    : st.contentType === 'image' ? '图片可以多张；X 视频 ≤2:20，微博可长图。'
+      : '视频只能一个；X 视频 ≤2:20，微博可长图。';
+}
+function switchMode(mode) {
+  S.mode = mode;
+  const radio = mode === 'original' ? $('#wb-mode-original') : $('#wb-mode-repost');
+  if (!radio.checked) radio.checked = true;
+  renderMediaRows(); render();
 }
 
 // —— 事件 ——
+$('#wb-mode-repost').addEventListener('change', () => { if ($('#wb-mode-repost').checked) switchMode('repost'); });
+$('#wb-mode-original').addEventListener('change', () => { if ($('#wb-mode-original').checked) switchMode('original'); });
 $('#wb-fetch').addEventListener('click', fetchPost);
 $('#wb-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') fetchPost(); });
 $('#wb-clear-url').addEventListener('click', () => {
-  $('#wb-url').value = ''; S.url = ''; S.fetched = false; S.images = []; S.source = null;
+  $('#wb-url').value = ''; S.repost.url = ''; S.repost.fetched = false; S.repost.images = []; S.repost.source = null;
   setStatus('尚未抓取：粘贴链接后点「抓取原帖」，我会带出标题、正文和配图。');
   render(); $('#wb-url').focus();
 });
-$('#wb-clear-text').addEventListener('click', () => { S.text = ''; $('#wb-text').value = ''; render(); $('#wb-text').focus(); });
-$('#wb-text').addEventListener('input', (e) => { S.text = e.target.value; render(); });
-$('#wb-append').addEventListener('change', (e) => { S.appendLink = e.target.checked; render(); });
-$('#wb-ai').addEventListener('change', (e) => { S.ai = e.target.checked; render(); });
+$('#wb-clear-text').addEventListener('click', () => { S.repost.text = ''; $('#wb-text').value = ''; render(); $('#wb-text').focus(); });
+$('#wb-clear-text-original').addEventListener('click', () => { S.original.text = ''; $('#wb-text-original').value = ''; render(); $('#wb-text-original').focus(); });
+$('#wb-text').addEventListener('input', (e) => { S.repost.text = e.target.value; render(); });
+$('#wb-text-original').addEventListener('input', (e) => { S.original.text = e.target.value; render(); });
+$('#wb-append').addEventListener('change', (e) => { S.repost.appendLink = e.target.checked; render(); });
+$('#wb-ai').addEventListener('change', (e) => { S.repost.ai = e.target.checked; render(); });
+$('#wb-ai-original').addEventListener('change', (e) => { S.original.ai = e.target.checked; render(); });
 document.querySelectorAll('input[name="wb-pic"]').forEach((el) => el.addEventListener('change', () => {
-  S.pic = el.value;
-  document.querySelectorAll('.wb-radio').forEach((r) => r.classList.toggle('on', r.querySelector('input').checked));
-  $('#wb-upload-row').hidden = S.pic !== 'upload';
+  S.repost.pic = el.value;
+  document.querySelectorAll('#wb-pics .wb-radio').forEach((r) => r.classList.toggle('on', r.querySelector('input').checked));
+  $('#wb-upload-row').hidden = S.repost.pic !== 'upload';
   render();
 }));
-$('#wb-file').addEventListener('change', (e) => { if (e.target.files && e.target.files[0]) upload(e.target.files[0]); });
+document.querySelectorAll('input[name="wb-type"]').forEach((el) => el.addEventListener('change', () => {
+  S.original.contentType = el.value;
+  document.querySelectorAll('#wb-types .wb-radio').forEach((r) => r.classList.toggle('on', r.querySelector('input').checked));
+  if (!mediaAllowed().includes(S.original.media)) {
+    S.original.media = S.original.contentType === 'image' ? 'images' : S.original.contentType === 'video' ? 'video' : 'none';
+    document.querySelectorAll('input[name="wb-media"]').forEach((m) => { m.checked = m.value === S.original.media; });
+    S.original.uploads = [];
+    $('#wb-file-note-original').textContent = '选好文件会存到本机 data/workbench/uploads。';
+  }
+  renderMediaRows(); render();
+}));
+document.querySelectorAll('input[name="wb-media"]').forEach((el) => el.addEventListener('change', () => {
+  S.original.media = el.value;
+  document.querySelectorAll('#wb-media .wb-radio').forEach((r) => r.classList.toggle('on', r.querySelector('input').checked));
+  S.original.uploads = [];   // 换了附件方式就重新选
+  $('#wb-file-note-original').textContent = '选好文件会存到本机 data/workbench/uploads。';
+  renderMediaRows(); render();
+}));
+$('#wb-file').addEventListener('change', (e) => { if (e.target.files && e.target.files[0]) uploadFiles([e.target.files[0]], S.repost, $('#wb-file-note')); });
+$('#wb-file-original').addEventListener('change', (e) => { if (e.target.files && e.target.files.length) uploadFiles([...e.target.files], S.original, $('#wb-file-note-original')); });
 $('#wb-save').addEventListener('click', saveDraft);
 $('#wb-publish').addEventListener('click', openConfirm);
 $('#wb-cancel').addEventListener('click', () => { $('#wb-modal').hidden = true; });
@@ -389,7 +571,7 @@ $('#wb-confirm').addEventListener('click', sendRequest);
 
 (async () => {
   try { const r = await api('/api/workbench/meta'); META = r.platforms || []; } catch { META = []; }
-  renderChips(); render(); loadDrafts();
+  renderAllChips(); renderMediaRows(); render(); loadDrafts();
 })();
 </script>
 </body>

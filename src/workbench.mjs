@@ -338,24 +338,32 @@ const nowIso = () => new Date().toISOString();
 const str = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
 
 // 存草稿。字段不认识的丢掉，平台只留工作台认识的。
+// mode：repost（转载原帖）/ original（原创）。原创没有原帖链接，也没有「附原帖地址」。
 export function saveDraft(input) {
   if (!input || typeof input !== 'object') throw Object.assign(new Error('草稿内容不对'), { status: 400 });
   const id = typeof input.id === 'string' && /^wb_[0-9a-f]{12}$/.test(input.id) ? input.id : idOf('wb');
   const platforms = (Array.isArray(input.platforms) ? input.platforms : []).filter(p => platformOf(p));
+  const mode = input.mode === 'original' ? 'original' : 'repost';
+  const pic = input.picture && typeof input.picture === 'object' ? input.picture : {};
+  const one = (u) => (u && typeof u === 'object' && typeof u.name === 'string'
+    ? { name: str(u.name, 120), file: str(u.file, 200), size: Number(u.size) || 0, type: str(u.type, 60) } : null);
+  const uploads = (Array.isArray(pic.uploads) ? pic.uploads : []).map(one).filter(Boolean).slice(0, 20);
+  if (!uploads.length && pic.upload) uploads.push(one(pic.upload));
+  const text = str(input.text, 20000);
   const payload = {
     id,
-    url: str(input.url, 500),
-    title: str(input.title, 200),
-    text: str(input.text, 20000),
+    mode,
+    url: mode === 'original' ? '' : str(input.url, 500),
+    title: str(input.title, 200) || (mode === 'original' ? text.split('\n').map(l => l.trim()).find(Boolean) || '' : '').slice(0, 200),
+    text,
     platforms,
-    appendLink: input.appendLink !== false,
+    appendLink: mode === 'original' ? false : input.appendLink !== false,
     aiImprove: input.aiImprove === true,
+    contentType: ['text', 'image', 'video'].includes(input.contentType) ? input.contentType : 'text',
     picture: {
-      mode: ['auto', 'upload', 'none'].includes(input.picture && input.picture.mode) ? input.picture.mode : 'auto',
-      images: (Array.isArray(input.picture && input.picture.images) ? input.picture.images : []).filter(u => typeof u === 'string' && /^https?:\/\//.test(u)).slice(0, 20),
-      upload: input.picture && input.picture.upload && typeof input.picture.upload.name === 'string'
-        ? { name: str(input.picture.upload.name, 120), file: str(input.picture.upload.file, 200), size: Number(input.picture.upload.size) || 0, type: str(input.picture.upload.type, 60) }
-        : null,
+      mode: ['auto', 'upload', 'none', 'images', 'video'].includes(pic.mode) ? pic.mode : (mode === 'original' ? 'none' : 'auto'),
+      images: (Array.isArray(pic.images) ? pic.images : []).filter(u => typeof u === 'string' && /^https?:\/\//.test(u)).slice(0, 20),
+      uploads,
     },
     source: input.source && typeof input.source === 'object' ? {
       platform: str(input.source.platform, 30), author: str(input.source.author, 60),
@@ -369,7 +377,11 @@ export function saveDraft(input) {
     .run(id, payload.title, JSON.stringify(payload), ts, ts);
   return payload;
 }
-export const listDrafts = (n = 20) => db.prepare('SELECT id, title, created_at, updated_at FROM workbench_drafts ORDER BY updated_at DESC LIMIT ?').all(n);
+export const listDrafts = (n = 20) => db.prepare('SELECT id, title, payload, created_at, updated_at FROM workbench_drafts ORDER BY updated_at DESC LIMIT ?').all(n).map((r) => {
+  let mode = 'repost';
+  try { mode = JSON.parse(r.payload).mode === 'original' ? 'original' : 'repost'; } catch { /* 旧记录没有 mode */ }
+  return { id: r.id, title: r.title, mode, created_at: r.created_at, updated_at: r.updated_at };
+});
 export function getDraft(id) {
   const row = db.prepare('SELECT payload FROM workbench_drafts WHERE id=?').get(String(id || ''));
   if (!row) return null;

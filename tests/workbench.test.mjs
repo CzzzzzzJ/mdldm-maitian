@@ -143,6 +143,33 @@ test('上传只收图片和视频，存到本机 data/workbench/uploads', () => 
   assert.throws(() => wb.saveUpload('a.png', Buffer.alloc(0)), /空的/);
 });
 
+test('原创草稿：没有原帖链接，标题从正文第一行来，附件按内容类型记', () => {
+  const draft = wb.saveDraft({ mode: 'original', text: '我自己写的第一行\n第二行', platforms: ['x', 'bilibili'], aiImprove: false,
+    contentType: 'image', picture: { mode: 'images', uploads: [{ name: '1.png', file: 'up_1.png', size: 12, type: 'image/png' }, { name: '2.png', file: 'up_2.png', size: 8, type: 'image/png' }] } });
+  assert.equal(draft.mode, 'original');
+  assert.equal(draft.url, '', '原创没有原帖链接');
+  assert.equal(draft.appendLink, false, '原创没有「附原帖地址」');
+  assert.equal(draft.title, '我自己写的第一行');
+  assert.equal(draft.contentType, 'image');
+  assert.equal(draft.picture.uploads.length, 2, '图片可以多张');
+  assert.deepEqual(draft.picture.uploads.map((u) => u.file), ['up_1.png', 'up_2.png']);
+  const back = wb.getDraft(draft.id);
+  assert.equal(back.mode, 'original');
+  assert.equal(back.contentType, 'image');
+  assert.equal(wb.listDrafts().find((d) => d.id === draft.id).mode, 'original');
+  const req = wb.createRequest(back);
+  assert.equal(req.draft.mode, 'original');
+  assert.equal(wb.listRequests()[0].id, req.id);
+});
+
+test('原创的附件类型只能按内容类型来，别的值要丢掉', () => {
+  const draft = wb.saveDraft({ mode: 'original', text: '正文', platforms: ['x'], contentType: '瞎写的类型',
+    picture: { mode: '瞎写的', uploads: [{ name: 'a.png', file: 'up_a.png' }, { name: 'b.png', file: 'up_b.png' }] } });
+  assert.equal(draft.contentType, 'text');
+  assert.equal(draft.picture.mode, 'none', '看不懂的附件方式按不上传算');
+  assert.equal(draft.picture.uploads.length, 2);
+});
+
 test('网页接口：页面能开，草稿和发布请求走通，越权和不认的请求被挡住', async () => {
   const server = startWeb();
   await once(server, 'listening');
@@ -163,6 +190,23 @@ test('网页接口：页面能开，草稿和发布请求走通，越权和不�
   assert.match(html, /id="wb-publish" disabled/);
   assert.match(html, /接口还没接入/);
   assert.match(html, /工作台不自己对外发布/);
+  // 顶部两个 tab：转载原帖 / 原创
+  assert.match(html, /name="wb-mode" id="wb-mode-repost"/);
+  assert.match(html, /name="wb-mode" id="wb-mode-original"/);
+  assert.match(html, /for="wb-mode-repost">转载原帖/);
+  assert.match(html, /for="wb-mode-original">原创/);
+  // 原创面板：内容类型 / 平台 / 正文 / 配图视频
+  const orig = html.slice(html.indexOf('id="wb-panel-original"'));
+  assert.match(orig, /name="wb-type" value="text"/);
+  assert.match(orig, /name="wb-type" value="image"/);
+  assert.match(orig, /name="wb-type" value="video"/);
+  assert.match(orig, /id="wb-chips-original"/);
+  assert.match(orig, /id="wb-text-original"/);
+  assert.match(orig, /id="wb-clear-text-original"/);
+  assert.match(orig, /name="wb-media" value="none"/);
+  assert.match(orig, /name="wb-media" value="images"/);
+  assert.match(orig, /name="wb-media" value="video"/);
+  assert.doesNotMatch(orig, /id="wb-append"/, '「附原帖地址」只属于转载面板');
 
   assert.equal((await fetch(host + '/workbench')).status, 401, '没口令不许进');
 
@@ -194,6 +238,17 @@ test('网页接口：页面能开，草稿和发布请求走通，越权和不�
   const ai = await post('/api/workbench/ai', { text: '正文' });
   assert.equal(ai.status, 501);
   assert.match((await ai.json()).error, /还没接入/);
+
+  // 原创草稿和原创发布请求
+  const origSaved = await (await post('/api/workbench/draft', { mode: 'original', text: '我自己写的', platforms: ['x'], contentType: 'text', picture: { mode: 'none', uploads: [] } })).json();
+  assert.equal(origSaved.ok, true);
+  const origDraft = await (await fetch(host + '/api/workbench/draft?id=' + origSaved.id, { headers })).json();
+  assert.equal(origDraft.mode, 'original');
+  assert.equal(origDraft.appendLink, false);
+  const origReq = await (await post('/api/workbench/request', { draft: { mode: 'original', text: '我自己写的', platforms: ['x'], contentType: 'text' } })).json();
+  assert.equal(origReq.ok, true);
+  const reqRow = await (await fetch(host + '/api/workbench/request?id=' + origReq.id, { headers })).json();
+  assert.equal(reqRow.draft.mode, 'original');
 
   const bad = await (await post('/api/workbench/fetch', { url: 'https://example.com/x' })).json();
   assert.equal(bad.ok, false);
