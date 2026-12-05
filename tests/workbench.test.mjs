@@ -30,7 +30,13 @@ test('工作台知道自己能排哪些平台、各自的字数与形态', () =>
   assert.equal(wb.platformOf('xhs').limit, 1000);
   assert.equal(wb.platformOf('threads').limit, 500);
   assert.equal(wb.platformOf('weibo').limit, 0);
-  assert.equal(wb.platformOf('weibo').publisher, false, '微博麦田没有发布通道，要标出来');
+  // 只有微博现在真能发，其余只是出稿
+  assert.equal(wb.platformOf('weibo').publisher, true);
+  assert.equal(wb.platformOf('weibo').note, '可发布');
+  for (const id of Object.keys(want).filter((x) => x !== 'weibo')) {
+    assert.equal(wb.platformOf(id).publisher, false, `${id} 只是出稿`);
+    assert.equal(wb.platformOf(id).note, '仅草稿');
+  }
 });
 
 test('字数按平台的规矩算：X 汉字算两个，链接按 23 个字符', () => {
@@ -151,13 +157,21 @@ test('数据分析：平台卡片、趋势和这一期最好都来自已有的 m
   const x = a.platforms.find((p) => p.platform === 'x');
   assert.equal(x.third.label, '转发', '没有收藏数就显示转发');
   assert.equal(x.third.value, 6);
-  assert.ok(!a.platforms.some((p) => p.platform === 'weibo'), '没数据的平台不显示（微博没有采集器）');
+  assert.ok(!a.platforms.some((p) => p.platform === 'weibo'), '没数据的平台不显示（微博没配 uid 就没有数）');
   assert.equal(a.platforms.length, 2);
   assert.equal(a.trend.length, 30, '趋势固定近 30 天');
   assert.equal(a.trend.at(-1).views, 230, '今天两平台加起来');
   assert.equal(a.top[0].platform, 'bilibili', '这一期按播放排');
   assert.equal(a.top[0].title, '示例一期', '标题取期名的一部分');
   assert.equal(wb.analytics('episode').platforms.length, 2, '本期只看这一期');
+  // 趋势可以只看一个平台（只有一个平台有数时别让人误以为看了全部）
+  const onlyB = wb.analytics('7', 'bilibili');
+  assert.equal(onlyB.trend.at(-1).views, 150, '只看 B站就是它自己的数');
+  assert.equal(onlyB.platforms.length, 2, '平台卡片还是全都给');
+  // 没有前一天可比时，delta 是 null（页面显示「较昨 —」）
+  saveMetric(day(-3), 'ep-a', 'threads', { views: 10, likes: 1 });
+  const th = wb.analytics('7').platforms.find((p) => p.platform === 'threads');
+  assert.equal(th.delta, null, '只有一天数据时没有可比');
 });
 
 test('预览里的账号名：优先 config.accounts，其次配置里已有的，最后用已知的', () => {
@@ -301,6 +315,17 @@ test('网页接口：页面能开，草稿和发布请求走通，越权和不�
   assert.match(html, /回看板/);
   assert.match(html, /id="wb-nick-weibo">Mr的确梁</);
   assert.match(html, /id="wb-nick-x">xzmrxgyl</);
+  // 平台标签分两类：微博可发布，其余仅草稿；平台区下面有说明
+  assert.match(html, /仅草稿＝只出稿，发布由发布 bot 按既有通道执行；目前可真发：微博/);
+  assert.equal((html.match(/仅草稿＝只出稿/g) || []).length, 2, '两个面板各有一行说明');
+  // AI 改进还没接入：开关禁用 + 标「即将上线」
+  assert.match(html, /id="wb-ai"[^>]*disabled/);
+  assert.match(html, /id="wb-ai-original"[^>]*disabled/);
+  assert.match(html, /即将上线/);
+  assert.match(html, /接口还没接入，正文不会被改写/);
+  // 趋势图标题要写清看的是哪个平台
+  assert.match(html, /id="wb-trend-title"/);
+  assert.match(html, /id="wb-trend-picks"/);
   assert.match(html, /id="wb-url"/);
   assert.match(html, /id="wb-clear-url"/);
   assert.match(html, /id="wb-clear-text"/);

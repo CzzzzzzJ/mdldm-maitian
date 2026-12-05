@@ -11,17 +11,17 @@ export const DATA_DIR = process.env.MAITIAN_WORKBENCH_DIR || path.join(ROOT, 'da
 export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
 // 工作台能排的平台。只是排版和字数，不新增任何发布通道、登录态或采集器。
-// publisher=false 表示麦田今天没有这家平台的发布通道（微博），只能出草稿。
+// publisher=true 表示发布 bot 现在真能发这家（目前只有微博）；其余只是出稿。
 export const PLATFORMS = [
-  { id: 'weibo', name: '微博', cap: '长微博', limit: 0, kind: 'text', publisher: false, note: '暂无发布通道' },
-  { id: 'x', name: 'X', cap: '280 字', limit: 280, kind: 'text', publisher: true },
-  { id: 'bilibili', name: 'B站', cap: '标题+简介', limit: 0, kind: 'title', publisher: true },
-  { id: 'xhs', name: '小红书', cap: '1000 字', limit: 1000, kind: 'text', publisher: true },
-  { id: 'douyin', name: '抖音', cap: '竖版视频', limit: 0, kind: 'video', publisher: true },
-  { id: 'channels', name: '视频号', cap: '竖版视频', limit: 0, kind: 'video', publisher: true },
-  { id: 'youtube', name: 'YouTube', cap: '长视频', limit: 0, kind: 'video', publisher: true },
-  { id: 'instagram', name: 'Instagram', cap: '方图', limit: 2200, kind: 'image', publisher: true },
-  { id: 'threads', name: 'Threads', cap: '500 字', limit: 500, kind: 'text', publisher: true },
+  { id: 'weibo', name: '微博', cap: '长微博', limit: 0, kind: 'text', publisher: true, note: '可发布' },
+  { id: 'x', name: 'X', cap: '280 字', limit: 280, kind: 'text', publisher: false, note: '仅草稿' },
+  { id: 'bilibili', name: 'B站', cap: '标题+简介', limit: 0, kind: 'title', publisher: false, note: '仅草稿' },
+  { id: 'xhs', name: '小红书', cap: '1000 字', limit: 1000, kind: 'text', publisher: false, note: '仅草稿' },
+  { id: 'douyin', name: '抖音', cap: '竖版视频', limit: 0, kind: 'video', publisher: false, note: '仅草稿' },
+  { id: 'channels', name: '视频号', cap: '竖版视频', limit: 0, kind: 'video', publisher: false, note: '仅草稿' },
+  { id: 'youtube', name: 'YouTube', cap: '长视频', limit: 0, kind: 'video', publisher: false, note: '仅草稿' },
+  { id: 'instagram', name: 'Instagram', cap: '方图', limit: 2200, kind: 'image', publisher: false, note: '仅草稿' },
+  { id: 'threads', name: 'Threads', cap: '500 字', limit: 500, kind: 'text', publisher: false, note: '仅草稿' },
 ];
 export const platformOf = (id) => PLATFORMS.find(p => p.id === id) || null;
 
@@ -388,8 +388,9 @@ function latestEpisodeWithData() {
   return withData[0] || eps[0] || null;
 }
 
-export function analytics(range = '7') {
+export function analytics(range = '7', platform = '') {
   const r = ['7', '30', 'episode'].includes(String(range)) ? String(range) : '7';
+  const only = String(platform || '').trim();
   const today = localDay(new Date());
   let rows = [];
   if (r === 'episode') {
@@ -400,12 +401,12 @@ export function analytics(range = '7') {
     rows = db.prepare(`SELECT ${METRIC_COLS} FROM metrics WHERE day >= ? ORDER BY day`).all(dayOffset(-(days - 1)));
   }
   const platforms = sumByPlatform(rows);
-  // 趋势：近 30 天全部平台合计（跟范围切换无关）
+  // 趋势：近 30 天合计（跟范围切换无关）；指定平台时只看那家
   const trendRows = db.prepare(`SELECT ${METRIC_COLS} FROM metrics WHERE day >= ? ORDER BY day`).all(dayOffset(-29));
   const trend = [];
   for (let i = 29; i >= 0; i--) {
     const day = dayOffset(-i);
-    trend.push({ day, views: trendRows.filter((x) => x.day === day).reduce((s, x) => s + (x.views || 0), 0) });
+    trend.push({ day, views: trendRows.filter((x) => x.day === day && (!only || x.platform === only)).reduce((s, x) => s + (x.views || 0), 0) });
   }
   // 哪条最好：最近 30 天里各条作品（期 × 平台）按最新一天的阅读/播放排前 3
   const ep = latestEpisodeWithData();

@@ -63,10 +63,13 @@ body[data-wb-mode=data] .wb-side,body[data-wb-mode=data] .wb-bar{display:none}
 .wb-chip:hover{background:rgba(0,0,0,.02)}
 .wb-chip input{width:15px;height:15px;margin:0;accent-color:var(--accent)}
 .wb-chip .wb-lim{color:var(--t3);font-size:11px}
-.wb-chip .wb-tag{color:var(--warn);font-size:10.5px;border:1px solid currentColor;border-radius:999px;padding:0 5px}
+.wb-chip .wb-tag{color:var(--t3);font-size:10.5px;border:1px solid currentColor;border-radius:999px;padding:0 5px}
+.wb-chip .wb-tag.ok{color:var(--good)}
+.wb-tag.soon{color:var(--warn);font-size:10.5px;border:1px solid currentColor;border-radius:999px;padding:0 6px;margin-left:4px;vertical-align:1px}
 .wb-chip.on,.wb-chip:has(input:checked){border-color:var(--accent);background:rgba(0,113,227,.08);font-weight:600}
 .wb-chip.on .wb-lim,.wb-chip:has(input:checked) .wb-lim{color:var(--t2)}
 .wb-legend{font-size:12px;color:var(--t3);margin-top:9px}
+.wb-legend-note{color:var(--t2);background:rgba(0,0,0,.03);border-radius:10px;padding:6px 9px}
 .wb-card textarea{width:100%;border:1px solid var(--line2);border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;background:var(--card);color:var(--t1);outline:none;resize:vertical;min-height:150px}
 .wb-card textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,113,227,.12)}
 .wb-count{font-size:12.5px;color:var(--t3);margin:6px 0 0;text-align:right}
@@ -183,15 +186,16 @@ body[data-wb-mode=data] .wb-side,body[data-wb-mode=data] .wb-bar{display:none}
         <h2><span><span class="wb-step">2</span> 发布平台</span></h2>
         <div class="wb-chips" id="wb-chips-repost"></div>
         <p class="wb-legend" id="wb-legend-repost">点卡片即可多选。所选平台会各自适配字数与配图比例。</p>
+        <p class="wb-legend wb-legend-note">仅草稿＝只出稿，发布由发布 bot 按既有通道执行；目前可真发：微博</p>
       </section>
 
       <section class="panel wb-card">
         <h2><span><span class="wb-step">3</span> 原帖正文</span><button class="wb-x text" id="wb-clear-text">× 删除</button></h2>
         <textarea id="wb-text" placeholder="抓回来的正文会填在这里，可以直接改。"></textarea>
         <p class="wb-count" id="wb-count"></p>
-        <div class="wb-swrow">
-          <div><div class="wb-sw-t">AI 改进 / 增加内容</div><div class="wb-sw-d">不改事实，润色表达、补话题标签</div><div class="wb-note" id="wb-ai-note" hidden>接口还没接入（占位）：正文不会被改写。</div></div>
-          <label class="wb-toggle"><input type="checkbox" class="switch" id="wb-ai" aria-label="AI 改进 / 增加内容"></label>
+        <div class="wb-swrow" data-ai="1">
+          <div><div class="wb-sw-t">AI 改进 / 增加内容 <span class="wb-tag soon">即将上线</span></div><div class="wb-sw-d">不改事实，润色表达、补话题标签</div><div class="wb-note">接口还没接入，正文不会被改写。</div></div>
+          <label class="wb-toggle"><input type="checkbox" class="switch" id="wb-ai" aria-label="AI 改进 / 增加内容（即将上线）" disabled></label>
         </div>
         <div class="wb-swrow">
           <div><div class="wb-sw-t">正文末尾附原帖地址</div><div class="wb-sw-d">读者能点回原帖</div></div>
@@ -237,15 +241,16 @@ body[data-wb-mode=data] .wb-side,body[data-wb-mode=data] .wb-bar{display:none}
         <h2><span><span class="wb-step">2</span> 发布平台</span></h2>
         <div class="wb-chips" id="wb-chips-original"></div>
         <p class="wb-legend" id="wb-legend-original">点卡片即可多选。所选平台会各自适配字数与配图比例。</p>
+        <p class="wb-legend wb-legend-note">仅草稿＝只出稿，发布由发布 bot 按既有通道执行；目前可真发：微博</p>
       </section>
 
       <section class="panel wb-card">
         <h2><span><span class="wb-step">3</span> 正文</span><button class="wb-x text" id="wb-clear-text-original">× 删除</button></h2>
         <textarea id="wb-text-original" placeholder="写你自己的内容…"></textarea>
         <p class="wb-count" id="wb-count-original"></p>
-        <div class="wb-swrow">
-          <div><div class="wb-sw-t">AI 改进 / 增加内容</div><div class="wb-sw-d">不改事实，润色表达、补话题标签</div><div class="wb-note" id="wb-ai-note-original" hidden>接口还没接入（占位）：正文不会被改写。</div></div>
-          <label class="wb-toggle"><input type="checkbox" class="switch" id="wb-ai-original" aria-label="AI 改进 / 增加内容"></label>
+        <div class="wb-swrow" data-ai="1">
+          <div><div class="wb-sw-t">AI 改进 / 增加内容 <span class="wb-tag soon">即将上线</span></div><div class="wb-sw-d">不改事实，润色表达、补话题标签</div><div class="wb-note">接口还没接入，正文不会被改写。</div></div>
+          <label class="wb-toggle"><input type="checkbox" class="switch" id="wb-ai-original" aria-label="AI 改进 / 增加内容（即将上线）" disabled></label>
         </div>
         <div class="wb-add">
           <button class="btn wb-add-btn" id="wb-add-image-original">＋ 添加图片</button>
@@ -279,9 +284,10 @@ body[data-wb-mode=data] .wb-side,body[data-wb-mode=data] .wb-bar{display:none}
       </section>
 
       <section class="panel wb-card">
-        <h2><span>阅读 / 播放趋势（近 30 天）</span></h2>
+        <h2><span id="wb-trend-title">阅读 / 播放趋势（近 30 天）</span></h2>
+        <div class="wb-chips2" id="wb-trend-picks"></div>
         <div class="wb-bars" id="wb-trend"></div>
-        <p class="wb-hint">横轴：近 30 天；最高那天高亮，鼠标看具体数字。</p>
+        <p class="wb-hint" id="wb-trend-hint">横轴：近 30 天；最高那天高亮，鼠标看具体数字。</p>
       </section>
 
       <section class="panel wb-card">
@@ -404,7 +410,7 @@ async function api(p, body) {
 
 // —— 平台卡片（两个模式各一份） ——
 function renderChips(box, st) {
-  box.innerHTML = META.map((p) => `<label class="wb-chip${st.platforms.has(p.id) ? ' on' : ''}"><input type="checkbox" value="${esc(p.id)}"${st.platforms.has(p.id) ? ' checked' : ''}><span>${esc(p.name)}</span><span class="wb-lim">${esc(p.cap)}</span>${p.publisher ? '' : '<span class="wb-tag">仅草稿</span>'}</label>`).join('');
+  box.innerHTML = META.map((p) => `<label class="wb-chip${st.platforms.has(p.id) ? ' on' : ''}"><input type="checkbox" value="${esc(p.id)}"${st.platforms.has(p.id) ? ' checked' : ''}><span>${esc(p.name)}</span><span class="wb-lim">${esc(p.cap)}</span><span class="wb-tag${p.publisher ? ' ok' : ''}">${p.publisher ? '可发布' : '仅草稿'}</span></label>`).join('');
   box.querySelectorAll('input').forEach((el) => el.addEventListener('change', () => {
     el.checked ? st.platforms.add(el.value) : st.platforms.delete(el.value);
     renderChips(box, st); render();
@@ -452,7 +458,6 @@ function render() {
   const locked = st.draftId && REQUESTS.some((q) => q.draftId === st.draftId && q.status === 'pending');
   if (locked) $('#wb-summary').textContent += ' · 已登记发布请求，等发布 bot 处理';
   $('#wb-publish').disabled = missing.length > 0 || !!locked;
-  if (isOriginal()) $('#wb-ai-note-original').hidden = !st.ai; else $('#wb-ai-note').hidden = !st.ai;
 
   paintFiles(S.repost, 'repost');
   paintFiles(S.original, 'original');
@@ -544,7 +549,7 @@ async function openDraft(id) {
     const uploads = ((d.picture && d.picture.uploads) || []).map((u) => ({ ...u, url: '/workbench-file/' + encodeURIComponent(u.file) }));
     if (d.mode === 'original') {
       const st = S.original;
-      st.text = d.text || ''; st.platforms = new Set(d.platforms || []); st.ai = !!d.aiImprove;
+      st.text = d.text || ''; st.platforms = new Set(d.platforms || []); st.ai = false;   // AI 还没接入
       st.uploads = uploads; st.draftId = d.id;
       setType(st, ['text', 'image', 'video'].includes(d.contentType) ? d.contentType : 'text');
       $('#wb-text-original').value = st.text; $('#wb-ai-original').checked = st.ai;
@@ -552,7 +557,7 @@ async function openDraft(id) {
     } else {
       const st = S.repost;
       st.url = d.url || ''; st.title = d.title || ''; st.text = d.text || ''; st.platforms = new Set(d.platforms || []);
-      st.appendLink = d.appendLink !== false; st.ai = !!d.aiImprove; st.images = (d.picture && d.picture.images) || [];
+      st.appendLink = d.appendLink !== false; st.ai = false; st.images = (d.picture && d.picture.images) || [];
       st.uploads = uploads; st.pic = (d.picture && d.picture.mode) || 'auto'; st.source = d.source || null; st.draftId = d.id; st.fetched = !!d.url;
       $('#wb-url').value = st.url; $('#wb-text').value = st.text; $('#wb-append').checked = st.appendLink; $('#wb-ai').checked = st.ai;
       document.querySelectorAll('input[name="wb-pic"]').forEach((el) => { el.checked = el.value === st.pic; });
@@ -596,7 +601,7 @@ function openConfirm() {
   ];
   $('#wb-dialog-text').textContent = '工作台不自己对外发布：确认后登记一条发布请求，由发布 bot 按既有通道执行。';
   $('#wb-dialog-list').innerHTML = rows.concat(over.length ? [`注意：${over.join('、')}`] : [])
-    .concat(noChannel.length ? [`注意：${noChannel.join('、')} 暂无发布通道，只能出草稿`] : [])
+    .concat(noChannel.length ? [`注意：${noChannel.join('、')} 只是出稿，发布由发布 bot 按既有通道执行`] : [])
     .filter(Boolean).map((t) => `<li>${esc(t)}</li>`).join('');
   $('#wb-modal').hidden = false;
 }
@@ -656,29 +661,47 @@ function switchMode(mode) {
 const kfmt = (n) => { const v = Number(n) || 0; return v >= 100000 ? (v / 10000).toFixed(1) + ' 万' : v.toLocaleString('en-US'); };
 const DATA_RANGE = { '7': '近 7 天', '30': '近 30 天', episode: '本期' };
 let DATA = null;
+let TREND_PLATFORM = '';   // 趋势看哪个平台，空 = 全部
 async function loadAnalytics(range) {
   const r = range || (document.querySelector('input[name="wb-range"]:checked') || {}).value || '7';
-  try { DATA = await api('/api/workbench/analytics?range=' + encodeURIComponent(r)); }
+  const plats = (DATA && DATA.platforms) || [];
+  if (!TREND_PLATFORM && plats.length === 1) TREND_PLATFORM = plats[0].platform;   // 只有一个平台有数时就看它
+  try { DATA = await api(`/api/workbench/analytics?range=${encodeURIComponent(r)}${TREND_PLATFORM ? `&platform=${encodeURIComponent(TREND_PLATFORM)}` : ''}`); }
   catch { DATA = null; }
   renderAnalytics();
+}
+function renderTrendPicks(plats) {
+  const box = $('#wb-trend-picks');
+  const picks = [{ id: '', name: '全部平台' }, ...plats.map((p) => ({ id: p.platform, name: p.name }))];
+  box.innerHTML = picks.map((p) => `<label class="wb-chip${TREND_PLATFORM === p.id ? ' on' : ''}"><input type="radio" name="wb-trend-pick" value="${esc(p.id)}"${TREND_PLATFORM === p.id ? ' checked' : ''}><span>${esc(p.name)}</span></label>`).join('');
+  box.querySelectorAll('input').forEach((el) => el.addEventListener('change', () => { TREND_PLATFORM = el.value; loadAnalytics(); }));
 }
 function renderAnalytics() {
   const d = DATA;
   $('#wb-data-title').textContent = `平台数据（${(d && DATA_RANGE[d.range]) || '近 7 天'}）`;
   const cards = $('#wb-data-cards');
-  cards.innerHTML = d && d.platforms.length ? d.platforms.map((p) => {
-    const delta = p.delta == null ? '' : ` · 较昨 <span class="${p.delta >= 0 ? 'up' : 'down'}">${p.delta >= 0 ? '↑' : '↓'} ${Math.abs(p.delta)}%</span>`;
+  const plats = (d && d.platforms) || [];
+  cards.innerHTML = plats.length ? plats.map((p) => {
+    const delta = p.delta == null ? ' · 较昨 —' : ` · 较昨 <span class="${p.delta >= 0 ? 'up' : 'down'}">${p.delta >= 0 ? '↑' : '↓'} ${Math.abs(p.delta)}%</span>`;
     return `<div class="wb-dcard"><div class="pname"><span class="dot" style="background:var(--p-${esc(p.platform)})"></span>${esc(p.name)}</div>
       <div class="big">${kfmt(p.views)}</div><div class="lbl">阅读 / 播放${delta}</div>
       <div class="wb-drow"><span>点赞</span><b>${kfmt(p.likes)}</b></div>
       <div class="wb-drow"><span>评论</span><b>${kfmt(p.comments)}</b></div>
       <div class="wb-drow"><span>${esc(p.third.label)}</span><b>${kfmt(p.third.value)}</b></div></div>`;
   }).join('') : '<div class="wb-empty">还没有采集到数据。系统每天上午采一次，跑过 <code>hub metrics</code> 就有数了。</div>';
+  // 趋势：标题写清看的是哪个平台，只有一个平台有数时不让人误以为看了全部
+  if (!TREND_PLATFORM && plats.length === 1) TREND_PLATFORM = plats[0].platform;
+  renderTrendPicks(plats);
+  const scope = TREND_PLATFORM ? ((metaOf(TREND_PLATFORM) || {}).name || TREND_PLATFORM) : '全部平台';
+  $('#wb-trend-title').textContent = `阅读 / 播放趋势（近 30 天 · ${scope}）`;
   const trend = (d && d.trend) || [];
   const max = Math.max(1, ...trend.map((t) => t.views));
   let hi = 0;
   trend.forEach((t, i) => { if (t.views > (trend[hi] ? trend[hi].views : -1)) hi = i; });
   $('#wb-trend').innerHTML = trend.map((t, i) => `<i class="${i === hi && t.views > 0 ? 'hi' : ''}" style="height:${Math.max(2, Math.round(t.views / max * 100))}%" title="${esc(t.day)}：${kfmt(t.views)}"></i>`).join('');
+  $('#wb-trend-hint').textContent = plats.length === 1
+    ? `横轴：近 30 天；目前只有${plats[0].name}有数，趋势图就是它。`
+    : '横轴：近 30 天；最高那天高亮，鼠标看具体数字。';
   const top = (d && d.top) || [];
   $('#wb-top').innerHTML = top.length ? top.map((t, i) => `<div class="wb-drow"><span>${i + 1}. 《${esc(t.title)}》· ${esc(t.name)}</span><b>${kfmt(t.views)} 阅读</b></div>`).join('') : '<div class="wb-empty">还没有能排的期。</div>';
 }
@@ -711,8 +734,8 @@ $('#wb-clear-text-original').addEventListener('click', () => { S.original.text =
 $('#wb-text').addEventListener('input', (e) => { S.repost.text = e.target.value; render(); });
 $('#wb-text-original').addEventListener('input', (e) => { S.original.text = e.target.value; render(); });
 $('#wb-append').addEventListener('change', (e) => { S.repost.appendLink = e.target.checked; render(); });
-$('#wb-ai').addEventListener('change', (e) => { S.repost.ai = e.target.checked; render(); });
-$('#wb-ai-original').addEventListener('change', (e) => { S.original.ai = e.target.checked; render(); });
+// AI 改进还没接入：开关禁用，点这行会明确说一声
+$$('[data-ai="1"]').forEach((row) => row.addEventListener('click', () => toast('AI 改进还没接入，正文不会被改写')));
 document.querySelectorAll('input[name="wb-pic"]').forEach((el) => el.addEventListener('change', () => {
   S.repost.pic = el.value;
   document.querySelectorAll('#wb-pics .wb-radio').forEach((r) => r.classList.toggle('on', r.querySelector('input').checked));

@@ -420,7 +420,7 @@ async function handle(req, res) {
     };
     const json = () => /^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '');
     if (req.method === 'GET' && action === 'meta') return send(res, 200, { platforms: WB_PLATFORMS, accounts: accountNames(config), maxUpload: MAX_UPLOAD });
-    if (req.method === 'GET' && action === 'analytics') return send(res, 200, analytics(u.searchParams.get('range') || '7'));
+    if (req.method === 'GET' && action === 'analytics') return send(res, 200, analytics(u.searchParams.get('range') || '7', u.searchParams.get('platform') || ''));
     if (req.method === 'GET' && action === 'drafts') return send(res, 200, { drafts: listDrafts() });
     if (req.method === 'GET' && action === 'requests') return send(res, 200, { requests: listRequests() });
     if (req.method === 'GET' && action === 'request') { const r = getRequest(u.searchParams.get('id')); return r ? send(res, 200, r) : send(res, 404, { error: '没有这条发布请求' }); }
