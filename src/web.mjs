@@ -1,6 +1,6 @@
 // 麦田：本地网页。播种（发布）、长势（流量）、收成（转化）、粮仓（档案）
 import http from 'node:http'; import crypto from 'node:crypto'; import fs from 'node:fs'; import path from 'node:path'; import { spawn, execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
-import { db, NAMES, STATE_CN, episodes, getEpisode, getTasks, recentLogs, getSnapshot, getMeta, setMeta } from './db.mjs';
+import { db, NAMES, STATE_CN, episodes, getEpisode, getTasks, recentLogs, getSnapshot, getMeta, setMeta, isWeiboPost } from './db.mjs';
 import { config, testFeishu } from './feishu.mjs';
 import { SITE, siteOn, refreshSite, matchesSiteData } from './site.mjs';
 import { applyFeishuPatch, applySitePatch, saveConfig, saveSchedules, testSite } from './config-admin.mjs';
@@ -11,7 +11,7 @@ import { review } from './review.mjs';
 import { accessEmail } from './access.mjs';
 import { readArchiveNotes, saveArchiveNotes } from './archive-notes.mjs';
 import { initLogin, sessionOk, handleLogin } from './login.mjs';
-import { PLATFORMS as WB_PLATFORMS, fetchOriginal, saveDraft, listDrafts, getDraft, createRequest, listRequests, getRequest, markRequestDone, saveUpload, uploadPath, MAX_UPLOAD } from './workbench.mjs';
+import { PLATFORMS as WB_PLATFORMS, fetchOriginal, saveDraft, listDrafts, getDraft, createRequest, listRequests, getRequest, markRequestDone, findPendingRequest, saveUpload, uploadPath, analytics, accountNames, MAX_UPLOAD } from './workbench.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(DIR, '..');
 let W = config.web || { port: 8787, key: '' };
@@ -241,9 +241,9 @@ async function handle(req, res) {
     const sales = salesOnly ? buildSalesSummary({ days: siteDays, now: salesNow,
       orders: readable ? db.prepare('SELECT id,title,amount,status,time,kind FROM site_orders ORDER BY time DESC,id DESC LIMIT 10').all() : [],
       syncedAt: readable && getMeta('siteLiveSyncedAt'), ordersSyncedAt: readable && getMeta('siteOrdersSyncedAt'), error: getMeta('siteError'), ordersError: getMeta('siteOrdersError') }) : null;
-    const episodeRows = episodes().sort((a, b) => (b.episode || 0) - (a.episode || 0)).map(e => episodeView(e));
+    const episodeRows = episodes().filter((e) => !isWeiboPost(e.id)).sort((a, b) => (b.episode || 0) - (a.episode || 0)).map(e => episodeView(e));
     return send(res, 200, { name: config.name || '麦田', siteOn: !!SITE, siteSalesOnly: salesOnly, siteSyncedAt: SITE ? getMeta('siteSyncedAt') : '', siteError: SITE ? getMeta('siteError') : '', learn: learnOn(config) ? learnUrl('maitian-board') : '', siteName: SITE ? SITE.name : '', siteLogo: !!(SITE && config.site.logo), board: config.board && config.board.url, driver: config.driver,
-      episodes: episodes().sort((a, b) => (b.episode || 0) - (a.episode || 0)).map(e => episodeView(e)), actions: actions.slice(-8).reverse(),
+      episodes: episodeRows, actions: actions.slice(-8).reverse(),
       site: { days: siteDays, channels: readable && !salesOnly ? db.prepare('SELECT * FROM site_channels ORDER BY revenue DESC').all() : [],
         campaigns: readable && !salesOnly ? db.prepare('SELECT * FROM site_campaigns ORDER BY reg DESC').all() : [], campaignsOn: SITE && !salesOnly && getMeta('siteCampaigns') === 'on', ...(sales && { sales }) },
       metrics: db.prepare('SELECT day, episode_id, platform, views, likes, comments, favorites, shares FROM metrics ORDER BY day').all(),
@@ -402,7 +402,9 @@ async function handle(req, res) {
   // 发布工作台：抓原帖、排草稿、预览。对外发布不在这里——发布走既有通道，由发布 bot 执行。
   if (u.pathname === '/workbench') return send(res, 200, fs.readFileSync(path.join(DIR, 'web', 'workbench.html')), 'text/html; charset=utf-8');
   if (u.pathname.startsWith('/workbench-file/')) {
-    const f = uploadPath(decodeURIComponent(u.pathname.slice('/workbench-file/'.length)));
+    let name = '';
+    try { name = decodeURIComponent(u.pathname.slice('/workbench-file/'.length)); } catch { return send(res, 404, ''); }
+    const f = uploadPath(name);
     if (!f) return send(res, 404, '');
     const type = /\.png$/.test(f) ? 'image/png' : /\.gif$/.test(f) ? 'image/gif' : /\.webp$/.test(f) ? 'image/webp' : /\.mp4$/.test(f) ? 'video/mp4' : /\.mov$/.test(f) ? 'video/quicktime' : 'image/jpeg';
     return send(res, 200, fs.readFileSync(f), type, { 'cache-control': 'max-age=3600' });
@@ -417,7 +419,8 @@ async function handle(req, res) {
       return true;
     };
     const json = () => /^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '');
-    if (req.method === 'GET' && action === 'meta') return send(res, 200, { platforms: WB_PLATFORMS, maxUpload: MAX_UPLOAD });
+    if (req.method === 'GET' && action === 'meta') return send(res, 200, { platforms: WB_PLATFORMS, accounts: accountNames(config), maxUpload: MAX_UPLOAD });
+    if (req.method === 'GET' && action === 'analytics') return send(res, 200, analytics(u.searchParams.get('range') || '7'));
     if (req.method === 'GET' && action === 'drafts') return send(res, 200, { drafts: listDrafts() });
     if (req.method === 'GET' && action === 'requests') return send(res, 200, { requests: listRequests() });
     if (req.method === 'GET' && action === 'request') { const r = getRequest(u.searchParams.get('id')); return r ? send(res, 200, r) : send(res, 404, { error: '没有这条发布请求' }); }
@@ -442,7 +445,11 @@ async function handle(req, res) {
       const plats = (draft && Array.isArray(draft.platforms) ? draft.platforms : []).filter(p => WB_PLATFORMS.some(x => x.id === p));
       if (!plats.length) return send(res, 400, { error: '先选至少一个平台' });
       if (!String((draft && draft.text) || '').trim()) return send(res, 400, { error: '正文还是空的' });
-      const saved = saveDraft(draft), row = createRequest(saved);
+      const saved = saveDraft(draft);
+      // 同一份草稿已经有待发布的请求就不重复登记，免得发布 bot 发两遍
+      const pending = findPendingRequest(saved.id);
+      if (pending) return send(res, 200, { ok: true, id: pending.id, draftId: saved.id, reused: true, message: '这份草稿已经有一条待发布的请求了，没重复登记。' });
+      const row = createRequest(saved);
       return send(res, 200, { ok: true, id: row.id, draftId: saved.id, message: '已登记发布请求，等发布 bot 按既有通道执行。工作台不自己对外发布。' });
     }
     if (req.method === 'POST' && action === 'request-done') {
@@ -461,6 +468,8 @@ async function handle(req, res) {
     }
     if (req.method === 'POST' && action === 'upload') {
       if (!sameSite()) return send(res, 403, { error: '不接受其他网站发起的操作' });
+      const declared = Number(req.headers['content-length'] || 0);
+      if (declared && declared > MAX_UPLOAD) { req.resume(); return send(res, 413, { error: '文件超过 200MB' }); }
       const chunks = []; let size = 0, tooBig = false;
       for await (const chunk of req) { size += chunk.length; if (size > MAX_UPLOAD) { tooBig = true; continue; } chunks.push(chunk); }
       if (tooBig) return send(res, 413, { error: '文件超过 200MB' });

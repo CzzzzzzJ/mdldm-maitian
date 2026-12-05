@@ -22,10 +22,15 @@
 .wb-tabs{display:flex;gap:6px;background:rgba(0,0,0,.05);border-radius:12px;padding:4px;margin:0 0 16px}
 .wb-tabs label{flex:1;text-align:center;font-size:13.5px;padding:8px 10px;border-radius:9px;cursor:pointer;color:var(--t2);font-weight:600}
 #wb-mode-repost:checked ~ .wb-tabs label[for=wb-mode-repost],
-#wb-mode-original:checked ~ .wb-tabs label[for=wb-mode-original]{background:var(--card);color:var(--t1);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+#wb-mode-original:checked ~ .wb-tabs label[for=wb-mode-original],
+#wb-mode-data:checked ~ .wb-tabs label[for=wb-mode-data]{background:var(--card);color:var(--t1);box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .wb-panel{display:none}
 #wb-mode-repost:checked ~ #wb-panel-repost{display:block}
 #wb-mode-original:checked ~ #wb-panel-original{display:block}
+#wb-mode-data:checked ~ #wb-panel-data{display:block}
+/* 数据分析模式：不需要右侧预览和底部发布条 */
+body[data-wb-mode=data] .wb{grid-template-columns:minmax(0,1fr)}
+body[data-wb-mode=data] .wb-side,body[data-wb-mode=data] .wb-bar{display:none}
 .wb-card{padding:16px 18px;margin-bottom:14px}
 .wb-card h2{font:600 15px/1.3 -apple-system,"PingFang SC",sans-serif;margin:0 0 12px;display:flex;align-items:center;gap:8px;justify-content:space-between}
 .wb-step{background:var(--accent);color:#fff;border-radius:6px;font-size:12px;padding:1px 7px;font-weight:600}
@@ -116,6 +121,23 @@
 .wb-dialog ul{margin:0 0 14px;padding-left:20px;font-size:13.5px;color:var(--t2);line-height:1.8}
 .wb-dialog .btns{justify-content:flex-end}
 .wb-toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:rgba(29,29,31,.92);color:#fff;padding:9px 18px;border-radius:999px;font-size:13px;z-index:40}
+/* 数据分析：平台卡片、趋势柱图、排行榜 */
+.wb-chips2{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.wb-chips2 .wb-chip{padding:5px 11px;font-size:13px}
+.wb-data-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:12px;margin-top:12px}
+.wb-dcard{background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:13px 14px}
+.wb-dcard .pname{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:7px;margin-bottom:9px}
+.wb-dcard .dot{width:9px;height:9px;border-radius:50%;flex:none}
+.wb-dcard .big{font:700 22px/1.15 -apple-system,"SF Pro Display","PingFang SC",sans-serif}
+.wb-dcard .lbl{font-size:12px;color:var(--t3);margin:2px 0 8px}
+.wb-dcard .up{color:var(--good)}
+.wb-dcard .down{color:var(--crit)}
+.wb-drow{display:flex;justify-content:space-between;font-size:12.5px;padding:4px 0;border-top:1px dashed var(--line2)}
+.wb-drow span:first-child{color:var(--t3)}
+.wb-bars{display:flex;align-items:flex-end;gap:5px;height:120px;margin-top:8px}
+.wb-bars i{flex:1;background:var(--accent);border-radius:4px 4px 0 0;opacity:.85;min-height:2px}
+.wb-bars i.hi{opacity:1;box-shadow:0 0 0 2px rgba(0,113,227,.25)}
+.wb-empty{color:var(--t3);font-size:13px;padding:14px 0}
 @media(max-width:920px){.wb{grid-template-columns:minmax(0,1fr)}.wb-side{position:static}}
 </style>
 </head>
@@ -124,16 +146,18 @@
 <div class="wb">
   <div class="wb-col">
     <div class="wb-head">
-      <a class="wb-back" href="/">← 回大屏</a>
+      <a class="wb-back" href="/">← 回看板</a>
       <h1>每日发布会（orca版）</h1>
       <p class="wb-sub">粘贴原帖链接 → 选平台 → 改正文 → 出草稿，一次排好再发。也可以写自己的原创。</p>
     </div>
 
     <input class="wb-mode" type="radio" name="wb-mode" id="wb-mode-repost" checked>
     <input class="wb-mode" type="radio" name="wb-mode" id="wb-mode-original">
+    <input class="wb-mode" type="radio" name="wb-mode" id="wb-mode-data">
     <div class="wb-tabs">
       <label for="wb-mode-repost">转载原帖</label>
       <label for="wb-mode-original">原创</label>
+      <label for="wb-mode-data">数据分析</label>
     </div>
 
     <!-- 转载原帖 -->
@@ -239,16 +263,42 @@
         <p class="wb-hint">文件在第 3 步「＋ 添加图片 / ＋ 添加视频」里加；纯文本可以一个都不加。</p>
       </section>
     </div>
+
+    <!-- 数据分析：数字都来自麦田已有的采集，不另起一套 -->
+    <div class="wb-panel" id="wb-panel-data">
+      <section class="panel wb-card">
+        <h2><span id="wb-data-title">平台数据（近 7 天）</span></h2>
+        <div class="wb-chips2" id="wb-ranges">
+          <b style="font-size:13px">时间：</b>
+          <label class="wb-chip"><input type="radio" name="wb-range" value="7" checked>近 7 天</label>
+          <label class="wb-chip"><input type="radio" name="wb-range" value="30">近 30 天</label>
+          <label class="wb-chip"><input type="radio" name="wb-range" value="episode">本期</label>
+        </div>
+        <div class="wb-data-grid" id="wb-data-cards"></div>
+        <p class="wb-hint">没有数据的平台不显示；数字跟着系统每天的采集走。</p>
+      </section>
+
+      <section class="panel wb-card">
+        <h2><span>阅读 / 播放趋势（近 30 天）</span></h2>
+        <div class="wb-bars" id="wb-trend"></div>
+        <p class="wb-hint">横轴：近 30 天；最高那天高亮，鼠标看具体数字。</p>
+      </section>
+
+      <section class="panel wb-card">
+        <h2><span>这一期哪条最好</span></h2>
+        <div id="wb-top"></div>
+      </section>
+    </div>
   </div>
 
   <aside class="wb-side">
     <div class="wb-post" id="wb-preview-weibo">
-      <div class="wb-post-head"><div class="wb-avatar"></div><div><div class="wb-nick">麦田</div><div class="wb-time">刚刚 · 微博</div></div></div>
+      <div class="wb-post-head"><div class="wb-avatar"></div><div><div class="wb-nick" id="wb-nick-weibo">Mr的确梁</div><div class="wb-time">刚刚 · 微博</div></div></div>
       <p class="wb-post-text" id="wb-text-weibo"></p>
       <div class="wb-post-img" id="wb-img-weibo"></div>
     </div>
     <div class="wb-post" id="wb-preview-x">
-      <div class="wb-post-head"><div class="wb-avatar" style="background:linear-gradient(135deg,#9aa0a6,#16161a)"></div><div><div class="wb-nick">麦田</div><div class="wb-time">刚刚 · X</div></div></div>
+      <div class="wb-post-head"><div class="wb-avatar" style="background:linear-gradient(135deg,#9aa0a6,#16161a)"></div><div><div class="wb-nick" id="wb-nick-x">xzmrxgyl</div><div class="wb-time">刚刚 · X</div></div></div>
       <p class="wb-post-text" id="wb-text-x"></p>
       <div class="wb-post-img" id="wb-img-x"></div>
       <div class="wb-count-x" id="wb-count-x"></div>
@@ -289,12 +339,20 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CJK = /[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/;
+const URL_RE = /https?:\/\/\S+/g;
+const hasUrl = (t) => /https?:\/\/\S+/.test(String(t || ''));
+const X_URL_LEN = 23;   // X 把链接一律算 23 个字符
 const chars = (t) => Array.from(String(t || '').trim()).length;
-const xWeight = (t) => Array.from(String(t || '')).reduce((n, c) => n + (CJK.test(c) ? 2 : 1), 0);
+const xWeight = (t) => {
+  let n = 0;
+  const rest = String(t || '').trim().replace(URL_RE, () => { n += X_URL_LEN; return ''; });
+  return n + Array.from(rest).reduce((k, c) => k + (CJK.test(c) ? 2 : 1), 0);
+};
 const when = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const firstLine = (t) => String(t || '').split('\n').map((s) => s.trim()).find(Boolean) || '';
 
 let META = [];
+let ACCOUNTS = {};   // 各平台账号名（预览里显示）
 // 两个模式各存各的；预览和底栏跟着当前模式走
 const S = {
   mode: 'repost',
@@ -366,7 +424,7 @@ function render() {
   $('#wb-img-weibo').innerHTML = html;
   $('#wb-img-x').innerHTML = html;
   const w = xWeight(text);
-  $('#wb-count-x').innerHTML = `X <b class="${w > 280 ? 'over' : ''}">${w}</b>/280${w > 280 ? ' · 超了' : ''}`;
+  $('#wb-count-x').innerHTML = `X <b class="${w > 280 ? 'over' : ''}">${w}</b>/280${w > 280 ? ' · 超了' : ''}${hasUrl(text) ? ' · 链接按 23 计' : ''}`;
   const counts = [...st.platforms].map((id) => metaOf(id)).filter(Boolean).map((m) => {
     if (!m.limit) return `${esc(m.name)} ∞`;
     const used = m.id === 'x' ? xWeight(text) : chars(text);
@@ -390,7 +448,10 @@ function render() {
     if (st.contentType === 'video' && !st.uploads.filter(isVideoFile).length) missing.push('视频');
   } else if (st.pic === 'upload' && !st.uploads.length) missing.push('文件');
   $('#wb-summary').textContent = missing.length ? `还缺 ${missing.join('、')} · ${state}` : state;
-  $('#wb-publish').disabled = missing.length > 0;
+  // 同一份草稿已经有待发布的请求就不再发一次（后端也会去重）
+  const locked = st.draftId && REQUESTS.some((q) => q.draftId === st.draftId && q.status === 'pending');
+  if (locked) $('#wb-summary').textContent += ' · 已登记发布请求，等发布 bot 处理';
+  $('#wb-publish').disabled = missing.length > 0 || !!locked;
   if (isOriginal()) $('#wb-ai-note-original').hidden = !st.ai; else $('#wb-ai-note').hidden = !st.ai;
 
   paintFiles(S.repost, 'repost');
@@ -503,11 +564,14 @@ async function openDraft(id) {
 }
 // 发布请求：状态由发布 bot 回写（POST /api/workbench/request-done），这里只看
 const REQ_ST = { pending: '待发布', published: '已发布', failed: '失败' };
+let REQUESTS = [];
 async function loadRequests() {
   try {
     const r = await api('/api/workbench/requests');
+    REQUESTS = r.requests || [];
     const box = $('#wb-requests'), list = $('#wb-request-list');
-    if (!r.requests.length) { box.hidden = true; return; }
+    render();
+    if (!REQUESTS.length) { box.hidden = true; return; }
     box.hidden = false;
     list.innerHTML = r.requests.map((q) => {
       const plats = (q.platforms || []).map((p) => (metaOf(p) || {}).name || p).join('、');
@@ -532,7 +596,7 @@ function openConfirm() {
   ];
   $('#wb-dialog-text').textContent = '工作台不自己对外发布：确认后登记一条发布请求，由发布 bot 按既有通道执行。';
   $('#wb-dialog-list').innerHTML = rows.concat(over.length ? [`注意：${over.join('、')}`] : [])
-    .concat(noChannel.length ? [`注意：${noChannel.join('、')} 麦田暂无发布通道，只能出草稿`] : [])
+    .concat(noChannel.length ? [`注意：${noChannel.join('、')} 暂无发布通道，只能出草稿`] : [])
     .filter(Boolean).map((t) => `<li>${esc(t)}</li>`).join('');
   $('#wb-modal').hidden = false;
 }
@@ -582,16 +646,61 @@ function removeFile(st, index) {
 }
 function switchMode(mode) {
   S.mode = mode;
-  const radio = mode === 'original' ? $('#wb-mode-original') : $('#wb-mode-repost');
+  const radio = mode === 'original' ? $('#wb-mode-original') : mode === 'data' ? $('#wb-mode-data') : $('#wb-mode-repost');
   if (!radio.checked) radio.checked = true;
-  render();
+  document.body.dataset.wbMode = mode;
+  if (mode === 'data') loadAnalytics(); else render();
+}
+
+// —— 数据分析：数字都来自麦田已有的 metrics / episodes ——
+const kfmt = (n) => { const v = Number(n) || 0; return v >= 100000 ? (v / 10000).toFixed(1) + ' 万' : v.toLocaleString('en-US'); };
+const DATA_RANGE = { '7': '近 7 天', '30': '近 30 天', episode: '本期' };
+let DATA = null;
+async function loadAnalytics(range) {
+  const r = range || (document.querySelector('input[name="wb-range"]:checked') || {}).value || '7';
+  try { DATA = await api('/api/workbench/analytics?range=' + encodeURIComponent(r)); }
+  catch { DATA = null; }
+  renderAnalytics();
+}
+function renderAnalytics() {
+  const d = DATA;
+  $('#wb-data-title').textContent = `平台数据（${(d && DATA_RANGE[d.range]) || '近 7 天'}）`;
+  const cards = $('#wb-data-cards');
+  cards.innerHTML = d && d.platforms.length ? d.platforms.map((p) => {
+    const delta = p.delta == null ? '' : ` · 较昨 <span class="${p.delta >= 0 ? 'up' : 'down'}">${p.delta >= 0 ? '↑' : '↓'} ${Math.abs(p.delta)}%</span>`;
+    return `<div class="wb-dcard"><div class="pname"><span class="dot" style="background:var(--p-${esc(p.platform)})"></span>${esc(p.name)}</div>
+      <div class="big">${kfmt(p.views)}</div><div class="lbl">阅读 / 播放${delta}</div>
+      <div class="wb-drow"><span>点赞</span><b>${kfmt(p.likes)}</b></div>
+      <div class="wb-drow"><span>评论</span><b>${kfmt(p.comments)}</b></div>
+      <div class="wb-drow"><span>${esc(p.third.label)}</span><b>${kfmt(p.third.value)}</b></div></div>`;
+  }).join('') : '<div class="wb-empty">还没有采集到数据。系统每天上午采一次，跑过 <code>hub metrics</code> 就有数了。</div>';
+  const trend = (d && d.trend) || [];
+  const max = Math.max(1, ...trend.map((t) => t.views));
+  let hi = 0;
+  trend.forEach((t, i) => { if (t.views > (trend[hi] ? trend[hi].views : -1)) hi = i; });
+  $('#wb-trend').innerHTML = trend.map((t, i) => `<i class="${i === hi && t.views > 0 ? 'hi' : ''}" style="height:${Math.max(2, Math.round(t.views / max * 100))}%" title="${esc(t.day)}：${kfmt(t.views)}"></i>`).join('');
+  const top = (d && d.top) || [];
+  $('#wb-top').innerHTML = top.length ? top.map((t, i) => `<div class="wb-drow"><span>${i + 1}. 《${esc(t.title)}》· ${esc(t.name)}</span><b>${kfmt(t.views)} 阅读</b></div>`).join('') : '<div class="wb-empty">还没有能排的期。</div>';
 }
 
 // —— 事件 ——
 $('#wb-mode-repost').addEventListener('change', () => { if ($('#wb-mode-repost').checked) switchMode('repost'); });
 $('#wb-mode-original').addEventListener('change', () => { if ($('#wb-mode-original').checked) switchMode('original'); });
+$('#wb-mode-data').addEventListener('change', () => { if ($('#wb-mode-data').checked) switchMode('data'); });
+document.querySelectorAll('input[name="wb-range"]').forEach((el) => el.addEventListener('change', () => {
+  document.querySelectorAll('#wb-ranges .wb-chip').forEach((c) => c.classList.toggle('on', c.querySelector('input').checked));
+  loadAnalytics(el.value);
+}));
 $('#wb-fetch').addEventListener('click', fetchPost);
 $('#wb-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') fetchPost(); });
+// 改了链接就当没抓过，别拿旧正文的链接去发
+$('#wb-url').addEventListener('input', (e) => {
+  const v = e.target.value.trim();
+  if (v === S.repost.url) return;
+  S.repost.url = v; S.repost.fetched = false; S.repost.images = []; S.repost.source = null;
+  setStatus('尚未抓取：粘贴链接后点「抓取原帖」，我会带出标题、正文和配图。');
+  render();
+});
 $('#wb-clear-url').addEventListener('click', () => {
   $('#wb-url').value = ''; S.repost.url = ''; S.repost.fetched = false; S.repost.images = []; S.repost.source = null;
   setStatus('尚未抓取：粘贴链接后点「抓取原帖」，我会带出标题、正文和配图。');
@@ -629,7 +738,10 @@ $('#wb-cancel').addEventListener('click', () => { $('#wb-modal').hidden = true; 
 $('#wb-confirm').addEventListener('click', sendRequest);
 
 (async () => {
-  try { const r = await api('/api/workbench/meta'); META = r.platforms || []; } catch { META = []; }
+  try { const r = await api('/api/workbench/meta'); META = r.platforms || []; ACCOUNTS = r.accounts || {}; } catch { META = []; }
+  $('#wb-nick-weibo').textContent = ACCOUNTS.weibo || 'Mr的确梁';
+  $('#wb-nick-x').textContent = ACCOUNTS.x || 'xzmrxgyl';
+  document.body.dataset.wbMode = 'repost';
   renderAllChips(); render(); loadDrafts(); loadRequests();
 })();
 // 发布 bot 回写结果后，列表要能看到：过一会儿自己刷一下

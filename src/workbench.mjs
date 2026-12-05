@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { db } from './db.mjs';
+import { db, episodes, NAMES } from './db.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DATA_DIR = process.env.MAITIAN_WORKBENCH_DIR || path.join(ROOT, 'data', 'workbench');
@@ -13,7 +13,7 @@ export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 // 工作台能排的平台。只是排版和字数，不新增任何发布通道、登录态或采集器。
 // publisher=false 表示麦田今天没有这家平台的发布通道（微博），只能出草稿。
 export const PLATFORMS = [
-  { id: 'weibo', name: '微博', cap: '长微博', limit: 0, kind: 'text', publisher: false, note: '麦田暂无发布通道' },
+  { id: 'weibo', name: '微博', cap: '长微博', limit: 0, kind: 'text', publisher: false, note: '暂无发布通道' },
   { id: 'x', name: 'X', cap: '280 字', limit: 280, kind: 'text', publisher: true },
   { id: 'bilibili', name: 'B站', cap: '标题+简介', limit: 0, kind: 'title', publisher: true },
   { id: 'xhs', name: '小红书', cap: '1000 字', limit: 1000, kind: 'text', publisher: true },
@@ -25,11 +25,35 @@ export const PLATFORMS = [
 ];
 export const platformOf = (id) => PLATFORMS.find(p => p.id === id) || null;
 
+// 各平台的账号名（预览里显示用）。优先用 config.accounts，其次用配置里已有的
+// （X 用户名、B站账号名、网页署名），都没有就用这几个已知的。
+const KNOWN_ACCOUNTS = { weibo: 'Mr的确梁', x: 'xzmrxgyl', xhs: '的确梁', bilibili: '的确mr梁' };
+export function accountNames(config = {}) {
+  const given = config.accounts && typeof config.accounts === 'object' ? config.accounts : {};
+  const owner = String((config.web && config.web.owner) || '').trim();
+  const list = Array.isArray(config.bilibiliAccounts) ? config.bilibiliAccounts : [];
+  const bili = list.find((a) => a && a.id === 'default') || list[0];
+  const out = {};
+  for (const p of PLATFORMS) {
+    const fromConfig = p.id === 'x' ? config.xHandle : p.id === 'bilibili' ? (bili && bili.name) : '';
+    const v = String(given[p.id] || fromConfig || (p.id === 'weibo' || p.id === 'xhs' ? '' : owner) || KNOWN_ACCOUNTS[p.id] || owner || '我').trim();
+    out[p.id] = v;
+  }
+  return out;
+}
+
 // ---------- 字数 ----------
 // 微博、B站、YouTube 这些没有硬性上限；X 按「中文算 2 个字符」计（和发布 skill 一致）。
+// X 把链接一律算 23 个字符（X 自己的规则），不然一个长链接就能把字数算飞。
 const CJK = /[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/;
+const URL_RE = /https?:\/\/\S+/g;
+export const X_URL_LEN = 23;
 export const chars = (t) => Array.from(String(t || '').trim()).length;
-export const xWeight = (t) => Array.from(String(t || '')).reduce((n, c) => n + (CJK.test(c) ? 2 : 1), 0);
+export const xWeight = (t) => {
+  let n = 0;
+  const rest = String(t || '').trim().replace(URL_RE, () => { n += X_URL_LEN; return ''; });
+  return n + Array.from(rest).reduce((k, c) => k + (CJK.test(c) ? 2 : 1), 0);
+};
 export function countFor(platform, text) {
   const p = platformOf(platform);
   if (!p || !p.limit) return { used: chars(text), limit: 0, over: false };
@@ -332,6 +356,72 @@ export async function fetchOriginal(rawUrl) {
   }
 }
 
+// ---------- 数据分析（用麦田已有的 metrics / episodes，不新造数据、不新加采集） ----------
+const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dayOffset = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return localDay(d); };
+const epShort = (name) => String(name || '').split(/[｜|]/)[0].trim();
+const METRIC_COLS = 'day, episode_id, platform, views, likes, comments, favorites, shares';
+
+function sumByPlatform(rows) {
+  const by = new Map();
+  for (const row of rows) {
+    const p = by.get(row.platform) || { platform: row.platform, views: 0, likes: 0, comments: 0, favorites: 0, shares: 0, days: new Map() };
+    p.views += row.views || 0; p.likes += row.likes || 0; p.comments += row.comments || 0;
+    p.favorites += row.favorites || 0; p.shares += row.shares || 0;
+    p.days.set(row.day, (p.days.get(row.day) || 0) + (row.views || 0));
+    by.set(row.platform, p);
+  }
+  return [...by.values()].map((p) => {
+    const days = [...p.days.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    const last = days[days.length - 1], prev = days[days.length - 2];
+    const delta = last && prev && prev[1] ? Math.round(((last[1] - prev[1]) / prev[1]) * 1000) / 10 : null;
+    const third = p.favorites ? { label: '收藏', value: p.favorites } : { label: '转发', value: p.shares };
+    return { platform: p.platform, name: NAMES[p.platform] || p.platform, views: p.views, likes: p.likes, comments: p.comments,
+      favorites: p.favorites, shares: p.shares, third, delta, day: last ? last[0] : '' };
+  }).filter((p) => p.views > 0).sort((a, b) => b.views - a.views);
+}
+
+// 最新一期（有数据的），用来排「这一期哪条最好」
+function latestEpisodeWithData() {
+  const eps = episodes();
+  const withData = eps.filter((e) => db.prepare('SELECT 1 FROM metrics WHERE episode_id=? LIMIT 1').get(e.id));
+  return withData[0] || eps[0] || null;
+}
+
+export function analytics(range = '7') {
+  const r = ['7', '30', 'episode'].includes(String(range)) ? String(range) : '7';
+  const today = localDay(new Date());
+  let rows = [];
+  if (r === 'episode') {
+    const ep = latestEpisodeWithData();
+    if (ep) rows = db.prepare(`SELECT ${METRIC_COLS} FROM metrics WHERE episode_id=? ORDER BY day`).all(ep.id);
+  } else {
+    const days = r === '30' ? 30 : 7;
+    rows = db.prepare(`SELECT ${METRIC_COLS} FROM metrics WHERE day >= ? ORDER BY day`).all(dayOffset(-(days - 1)));
+  }
+  const platforms = sumByPlatform(rows);
+  // 趋势：近 30 天全部平台合计（跟范围切换无关）
+  const trendRows = db.prepare(`SELECT ${METRIC_COLS} FROM metrics WHERE day >= ? ORDER BY day`).all(dayOffset(-29));
+  const trend = [];
+  for (let i = 29; i >= 0; i--) {
+    const day = dayOffset(-i);
+    trend.push({ day, views: trendRows.filter((x) => x.day === day).reduce((s, x) => s + (x.views || 0), 0) });
+  }
+  // 哪条最好：最近 30 天里各条作品（期 × 平台）按最新一天的阅读/播放排前 3
+  const ep = latestEpisodeWithData();
+  const names = new Map(episodes().map((e) => [e.id, epShort(e.name)]));
+  const recent = db.prepare(`SELECT ${METRIC_COLS} FROM metrics WHERE day >= ? ORDER BY day`).all(dayOffset(-29));
+  const best = new Map();
+  for (const row of recent) {
+    const key = `${row.episode_id}|${row.platform}`;
+    const cur = best.get(key);
+    if (!cur || row.day > cur.day) best.set(key, { episode_id: row.episode_id, platform: row.platform, day: row.day, views: row.views || 0 });
+  }
+  const top = [...best.values()].map((v) => ({ title: names.get(v.episode_id) || '', platform: v.platform, name: NAMES[v.platform] || v.platform, views: v.views }))
+    .sort((a, b) => b.views - a.views).slice(0, 3);
+  return { range: r, today, platforms, trend, top, episode: ep ? { id: ep.id, name: epShort(ep.name) } : null };
+}
+
 // ---------- 草稿 ----------
 const idOf = (prefix) => `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
 const nowIso = () => new Date().toISOString();
@@ -341,11 +431,14 @@ const str = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
 // mode：repost（转载原帖）/ original（原创）。原创没有原帖链接，也没有「附原帖地址」。
 export function saveDraft(input) {
   if (!input || typeof input !== 'object') throw Object.assign(new Error('草稿内容不对'), { status: 400 });
-  const id = typeof input.id === 'string' && /^wb_[0-9a-f]{12}$/.test(input.id) ? input.id : idOf('wb');
+  // id 只用来改已有的草稿；不能自己指定一个没存过的主键
+  const wanted = typeof input.id === 'string' && /^wb_[0-9a-f]{12}$/.test(input.id) ? input.id : '';
+  const id = wanted && db.prepare('SELECT 1 FROM workbench_drafts WHERE id=?').get(wanted) ? wanted : idOf('wb');
   const platforms = (Array.isArray(input.platforms) ? input.platforms : []).filter(p => platformOf(p));
   const mode = input.mode === 'original' ? 'original' : 'repost';
   const pic = input.picture && typeof input.picture === 'object' ? input.picture : {};
-  const one = (u) => (u && typeof u === 'object' && typeof u.name === 'string'
+  // 附件只认本机 uploads 里真存着的文件，别让草稿指向别的文件
+  const one = (u) => (u && typeof u === 'object' && typeof u.name === 'string' && uploadPath(u.file)
     ? { name: str(u.name, 120), file: str(u.file, 200), size: Number(u.size) || 0, type: str(u.type, 60) } : null);
   const uploads = (Array.isArray(pic.uploads) ? pic.uploads : []).map(one).filter(Boolean).slice(0, 20);
   if (!uploads.length && pic.upload) uploads.push(one(pic.upload));
@@ -396,6 +489,15 @@ export function createRequest(draft) {
   db.prepare('INSERT INTO workbench_requests (id, draft_id, payload, status, url, note, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)')
     .run(id, payload.draftId, JSON.stringify(payload), 'pending', '', '', ts, ts);
   return payload;
+}
+// 同一份草稿已经有待发布的请求时就不再登记一条，免得重复发布
+export function findPendingRequest(draftId) {
+  if (!draftId) return null;
+  const row = db.prepare("SELECT payload, status, url, note, updated_at FROM workbench_requests WHERE draft_id=? AND status='pending' ORDER BY created_at DESC LIMIT 1").get(String(draftId));
+  if (!row) return null;
+  let payload = {};
+  try { payload = JSON.parse(row.payload) || {}; } catch { /* 旧记录坏了就只给库里这几列 */ }
+  return { ...payload, id: payload.id || String(draftId), status: row.status || 'pending', url: row.url || '', note: row.note || '' };
 }
 // 发布结果回写：发布 bot 发完（或失败）把请求标掉，工作台只看得到，不自己发。
 export function markRequestDone(id, status, url = '', note = '') {

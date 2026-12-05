@@ -146,6 +146,14 @@ node src/hub.mjs doctor                 # 登录完检查各平台登录态和�
 
 | <img src="docs/screenshots/workbench.png" alt="发布工作台 · 转载原帖：抓原帖、选平台、改正文，右侧实时预览微博和 X 的样子" /> | <img src="docs/screenshots/workbench-original.png" alt="发布工作台 · 原创：选内容类型、写正文、配图，右侧实时预览" /> |
 
+顶部还有第三个 tab「数据分析」：平台卡片（阅读/播放 + 较昨涨跌 + 点赞/评论/收藏）、近 30 天趋势柱图、这一期哪条最好。数字直接用麦田已有的采集（`metrics` 表），不另起一套采集。
+
+<img src="docs/screenshots/workbench-data.png" alt="发布工作台 · 数据分析：平台卡片、近 30 天趋势、这一期哪条最好" />
+
+**微博的数据**：在 `config.json` 里填 `"weibo": { "uid": "你的微博 uid" }`，并在专用 Chrome 里登录一次微博（`hub login --only weibo`），之后每天的流量采集会顺带读你主页最近 20 条微博，阅读/赞/评/转发记进同一套 `metrics`。每条微博在库里算一期（`weibo-<状态id>`，没有工程目录），所以工作台的数据分析里会有微博卡片，但大屏的分发计划里不会出现它们。登录失效时重新跑一次 `hub login --only weibo` 即可。
+
+**账号名**：预览里显示各平台账号名。默认用已知的几个，也可以在 `config.json` 里写 `"accounts": { "weibo": "你的微博昵称" }` 覆盖；X 用 `xHandle`、B站用 `bilibiliAccounts` 里的账号名。
+
 - **两个模式**：「转载原帖」贴链接抓原帖，配图可以自动抓、用自己加的文件或不配图，末尾能附原帖地址；「原创」自己写正文，内容类型是纯文本 / 文本 + 图片 / 文本 + 视频。两个模式的正文下面都有两个显眼的按钮「＋ 添加图片」「＋ 添加视频」：图片可多张、视频只能一个，加了文件第 1 步的内容类型会自动跟着变；第 4 步是「已选文件」管理区，列表里能删。「附原帖地址」只属于转载，原创没有。两个模式共用右侧预览和底部操作条，各存各的草稿。
 - **只排稿，不发布**：「发布」按钮默认禁用，要二次确认，确认后只登记一条发布请求（`workbench_requests`），由发布 bot 按既有通道执行。工作台不碰任何平台的发布按钮。取请求：`GET /api/workbench/requests`（列表）、`GET /api/workbench/request?id=…`（整条草稿）。
 - **发布结果回写**：发布 bot 发完（或失败）调 `POST /api/workbench/request-done`，body 是 `{ id, status: "published" | "failed", url?, note? }`；工作台侧边栏的「发布请求」会显示待发布 / 已发布 / 失败和那条链接，每 20 秒自己刷一次。
