@@ -2,7 +2,10 @@
 // 只做「工作台」：抓链接、生成草稿、预览。对外发布不在这里——发布走既有通道，由发布 bot 执行。
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
+import tls from 'node:tls';
 import { fileURLToPath } from 'node:url';
 import { db, episodes, NAMES } from './db.mjs';
 
@@ -105,6 +108,66 @@ async function getText(url, ua = UA_DESKTOP, cookie = '', timeout = 15000) {
   if (cookie) headers.cookie = cookie;
   const res = await fetch(url, { headers, redirect: 'follow', signal: AbortSignal.timeout(timeout) });
   return { status: res.status, body: await res.text(), url: res.url };
+}
+
+// —— 代理 ——
+// X 在部分网络里直连不上（本机代理 127.0.0.1:10808）。优先用环境变量里的代理，
+// 没配就用本机默认端口；代理不通再回退直连，失败时把两边的错都写出来。
+export const DEFAULT_PROXY = 'http://127.0.0.1:10808';
+export function proxyUrl() {
+  const env = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || process.env.https_proxy || process.env.http_proxy || '';
+  return String(env).trim() || DEFAULT_PROXY;
+}
+const proxyTarget = (raw) => {
+  if (!raw) return null;
+  try {
+    const u = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : 'http://' + raw);
+    return { host: u.hostname, port: Number(u.port) || (u.protocol === 'https:' ? 443 : 80), raw };
+  } catch { return null; }
+};
+// HTTP 代理的 CONNECT 隧道（不引第三方包）
+function connectTunnel(proxy, host, port) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: proxy.host, port: proxy.port, method: 'CONNECT', path: `${host}:${port}`, headers: { host: `${host}:${port}` } });
+    req.once('connect', (res, socket) => {
+      if (res.statusCode !== 200) { socket.destroy(); reject(new Error(`代理返回 ${res.statusCode}`)); return; }
+      const secure = tls.connect({ socket, servername: host, rejectUnauthorized: false });
+      secure.once('secureConnect', () => resolve(secure));
+      secure.once('error', reject);
+    });
+    req.once('error', reject);
+    req.end();
+  });
+}
+export async function proxyGet(url, { headers = {}, timeout = 15000, proxy = proxyUrl() } = {}) {
+  const target = new URL(url);
+  const p = proxyTarget(proxy);
+  if (!p) throw new Error('代理地址看不懂');
+  const agent = new https.Agent({ keepAlive: false });
+  agent.createConnection = (opts, cb) => { connectTunnel(p, target.hostname, Number(target.port) || 443).then((s) => cb(null, s), (e) => cb(e)); };
+  return new Promise((resolve, reject) => {
+    const req = https.request(target, { method: 'GET', headers: { ...headers, host: target.host }, agent, timeout }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.once('error', reject);
+    req.once('timeout', () => req.destroy(new Error('超时')));
+    req.end();
+  });
+}
+// 先走代理，代理不通再直连；两边都错就把两边的错都说清楚
+export async function tryGet(url, { headers = {}, timeout = 15000, proxy = proxyUrl(), viaProxy = proxyGet, direct = getText } = {}) {
+  const errs = [];
+  if (proxyTarget(proxy)) {
+    try {
+      const r = await viaProxy(url, { headers, timeout, proxy });
+      if (r.status === 200) return r;
+      errs.push(`代理 ${proxy} 返回 ${r.status}`);
+    } catch (e) { errs.push(`代理 ${proxy} 连不上：${e.message}`); }
+  }
+  try { return await direct(url, headers['user-agent'] || UA_DESKTOP, '', timeout); }
+  catch (e) { errs.push(`直连：${e.message}`); throw new Error(errs.join('；')); }
 }
 
 // 认链接属于哪家；认不出就返回 error（不静默）
@@ -297,15 +360,22 @@ async function fetchWeibo(hit) {
 }
 async function fetchX(hit) {
   const token = ((Number(hit.id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '');
+  const proxy = proxyUrl();
+  const headers = { 'user-agent': UA_DESKTOP, accept: 'application/json,text/html;q=0.9,*/*;q=0.8', 'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8' };
   let syn = null, oe = null;
-  try { syn = await getText(`https://cdn.syndication.twimg.com/tweet-result?id=${hit.id}&lang=zh-cn&token=${token}`, UA_DESKTOP); }
-  catch { return { ok: false, error: 'X 抓取失败：连不上 cdn.syndication.twimg.com（网络不通，或需要代理）。' }; }
+  const netHint = `本机代理 ${proxy} 不通的话，改环境变量 HTTPS_PROXY，或换 src/workbench.mjs 里的默认端口。`;
+  try { syn = await tryGet(`https://cdn.syndication.twimg.com/tweet-result?id=${hit.id}&lang=zh-cn&token=${token}`, { headers, proxy }); }
+  catch (e) {
+    return { ok: false, error: /返回 4\d\d/.test(e.message)
+      ? `X 这条没抓到：接口回了错（${e.message}），推文可能已删除、设为 protected，或不存在。`
+      : `X 抓取失败：连不上 cdn.syndication.twimg.com（${e.message}）。${netHint}` };
+  }
   if (syn.status === 200) {
     const got = parseSyndication(syn.body);
     if (got) return { ok: true, ...got, id: got.id || hit.id, url: hit.url.href };
   }
-  try { oe = await getText(`https://publish.twitter.com/oembed?url=${encodeURIComponent(hit.url.href)}&omit_script=1`, UA_DESKTOP); }
-  catch { return { ok: false, error: 'X 抓取失败：连不上 publish.twitter.com（网络不通，或需要代理）。' }; }
+  try { oe = await tryGet(`https://publish.twitter.com/oembed?url=${encodeURIComponent(hit.url.href)}&omit_script=1`, { headers, proxy }); }
+  catch (e) { return { ok: false, error: `X 抓取失败：连不上 publish.twitter.com（${e.message}）。${netHint}` }; }
   if (oe.status === 200) {
     const got = parseOEmbed(oe.body);
     if (got) return { ok: true, ...got, id: hit.id, url: hit.url.href };

@@ -79,6 +79,27 @@ test('在正文框里改的内容会写回状态（改了才算数）', async ()
   assert.match(f.el('#wb-text-x').textContent, /原创写的一段/);
 });
 
+test('发布按钮：写清还缺什么，正文和平台齐了就能亮（抓取失败也不卡死）', async () => {
+  const fail = async () => ({ ok: true, status: 200, json: async () => ({ ok: false, error: '微博这条没抓到：可能已删除' }) });
+  const f = fixture(fail);
+  f.el('#wb-url').value = 'https://weibo.com/0000000000/ExamplePostId';
+  await f.run('fetchPost()');
+  assert.match(f.el('#wb-status').textContent, /直接把正文粘进/, '抓不到要给出路');
+  assert.equal(f.el('#wb-publish').disabled, true, '没正文没平台时不能发');
+  assert.match(f.el('#wb-publish-hint').textContent, /还缺/, '要写清缺什么');
+  // 手写正文 + 选平台 → 就能发（抓取失败也不卡死）
+  const box = f.el('#wb-text');
+  box.value = '我自己写的正文';
+  box.handlers.input.forEach((fn) => fn({ target: box }));
+  // 平台默认选了微博，所以手写完正文就能发（抓取失败也不卡死）
+  assert.equal(f.el('#wb-publish').disabled, false, '正文和平台齐了就能发');
+  assert.equal(f.el('#wb-publish-hint').textContent, '可以发布了');
+  // 把平台取消掉 → 提示要写清缺平台
+  await f.run("S.repost.platforms.clear(); render();");
+  assert.equal(f.el('#wb-publish').disabled, true);
+  assert.match(f.el('#wb-publish-hint').textContent, /还缺 平台/);
+});
+
 test('抓到的原帖配图列在第 4 步里，能删', async () => {
   const body = { ok: true, platform: 'weibo', title: '示例标题', text: '正文', images: ['https://img/1.jpg', 'https://img/2.jpg'], author: '' };
   const f = fixture(ok(body));

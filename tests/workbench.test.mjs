@@ -223,6 +223,31 @@ test('微博采集：接口返回能读出每条的阅读/赞/评/转，落库�
   await assert.rejects(() => collectWeibo({ uid: '1', day, posts: [] }), /没读到/);
 });
 
+test('代理：优先环境变量，没有就用本机默认端口，代理不通再回退直连', async () => {
+  const env = process.env.HTTPS_PROXY;
+  try {
+    delete process.env.HTTPS_PROXY; delete process.env.HTTP_PROXY; delete process.env.https_proxy; delete process.env.http_proxy;
+    assert.equal(wb.proxyUrl(), 'http://127.0.0.1:10808', '没配就用本机默认代理');
+    process.env.HTTPS_PROXY = 'http://127.0.0.1:7890';
+    assert.equal(wb.proxyUrl(), 'http://127.0.0.1:7890', '环境变量优先');
+  } finally {
+    if (env === undefined) delete process.env.HTTPS_PROXY; else process.env.HTTPS_PROXY = env;
+  }
+  // 代理成功就用代理的
+  let directCalled = false;
+  const viaProxy = await wb.tryGet('https://example.invalid/x', { proxy: 'http://127.0.0.1:10808', viaProxy: async () => ({ status: 200, body: 'ok' }), direct: async () => { directCalled = true; return { status: 200, body: '直连' }; } });
+  assert.equal(viaProxy.body, 'ok');
+  assert.equal(directCalled, false, '代理通了就不该再直连');
+  // 代理不通就回退直连
+  directCalled = false;
+  const direct = await wb.tryGet('https://example.invalid/x', { proxy: 'http://127.0.0.1:10808', viaProxy: async () => { throw new Error('ECONNREFUSED'); }, direct: async () => { directCalled = true; return { status: 200, body: '直连' }; } });
+  assert.equal(direct.body, '直连');
+  assert.equal(directCalled, true);
+  // 两边都不行，错误里要写清代理地址和直连的错
+  await assert.rejects(() => wb.tryGet('https://example.invalid/x', { proxy: 'http://127.0.0.1:10808', viaProxy: async () => { throw new Error('ECONNREFUSED'); }, direct: async () => { throw new Error('fetch failed'); } }),
+    (e) => /代理 http:\/\/127\.0\.0\.1:10808 连不上/.test(e.message) && /直连/.test(e.message));
+});
+
 test('上传只收图片和视频，存到本机 data/workbench/uploads', () => {
   const file = wb.saveUpload('封面.PNG', Buffer.from('abc'));
   assert.match(file.file, /^up_[0-9a-f]{12}_/);

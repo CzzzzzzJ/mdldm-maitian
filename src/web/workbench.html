@@ -323,6 +323,7 @@ body[data-wb-mode=data] .wb-side,body[data-wb-mode=data] .wb-bar{display:none}
 <div class="wb-bar">
   <div class="l" id="wb-summary">还没选平台</div>
   <div class="r">
+    <span class="wb-hint" id="wb-publish-hint">还缺 正文</span>
     <button class="btn" id="wb-save">存草稿</button>
     <button class="btn pri" id="wb-publish" disabled>发布（需确认）</button>
   </div>
@@ -446,7 +447,6 @@ function render() {
   const mediaName = mediaLabel(st);
   const state = st.platforms.size ? `已选 ${st.platforms.size} 个平台（${names(st).join('、')}）· 正文 ${chars(text)} 字 · 配图：${mediaName}` : '还没选平台';
   const missing = [];
-  if (!isOriginal() && !st.url) missing.push('原帖链接');
   if (!st.text.trim()) missing.push('正文');
   if (!st.platforms.size) missing.push('平台');
   if (isOriginal()) {
@@ -458,6 +458,8 @@ function render() {
   const locked = st.draftId && REQUESTS.some((q) => q.draftId === st.draftId && q.status === 'pending');
   if (locked) $('#wb-summary').textContent += ' · 已登记发布请求，等发布 bot 处理';
   $('#wb-publish').disabled = missing.length > 0 || !!locked;
+  $('#wb-publish-hint').textContent = locked ? '已登记发布请求，等发布 bot 处理'
+    : missing.length ? `还缺 ${missing.join('、')}` : '可以发布了';
 
   paintFiles(S.repost, 'repost');
   paintFiles(S.original, 'original');
@@ -504,7 +506,11 @@ async function fetchPost() {
   setStatus('正在抓取原帖…');
   try {
     const r = await api('/api/workbench/fetch', { url });
-    if (!r.ok) { setStatus(r.error || '没抓到。', 'bad'); return; }
+    if (!r.ok) {
+      const why = String(r.error || '没抓到。');
+      setStatus(`${why.replace(/[。.!]$/, '')}。你也可以直接把正文粘进第 3 步的正文框，选好平台再发。`, 'bad');
+      return;
+    }
     const st = S.repost;
     st.url = url; st.title = r.title || ''; st.text = r.text || ''; st.images = (r.images || []).filter((u) => /^https?:\/\//.test(u || ''));
     $('#wb-text').value = st.text;   // 抓回来的正文要填进正文框，才能改、才能接着写
