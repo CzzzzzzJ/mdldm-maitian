@@ -473,10 +473,17 @@ function render() {
 function paintFiles(st, key) {
   const thumbs = $(`#wb-thumbs-${key}`), files = $(`#wb-files-${key}`);
   thumbs.innerHTML = st.uploads.map((u, i) => `<div class="wb-thumb">${isVideoFile(u) ? '<span class="wb-thumb-v">▶ 视频</span>' : `<img src="${esc(u.url)}" alt="${esc(u.name)}">`}<button class="wb-x" data-del="${i}" title="删除 ${esc(u.name)}" aria-label="删除 ${esc(u.name)}">×</button></div>`).join('');
-  files.innerHTML = st.uploads.length
-    ? st.uploads.map((u, i) => `<div class="wb-file"><span>${esc(u.name)}<small>${isVideoFile(u) ? '视频' : '图片'} · ${Math.round((u.size || 0) / 1024)}KB</small></span><button class="btn" data-del="${i}">删除</button></div>`).join('')
-    : `<p class="wb-hint">${key === 'repost' ? '还没有文件。在第 3 步点「＋ 添加图片 / ＋ 添加视频」。' : '还没有文件。在第 3 步点「＋ 添加图片 / ＋ 添加视频」；纯文本可以一个都不加。'}</p>`;
+  // 转载模式：抓回来的原帖配图也列在这里，能删
+  const fetched = key === 'repost' ? st.images : [];
+  const fetchedRows = fetched.map((u, i) => `<div class="wb-file"><span>原帖配图 ${i + 1}<small>抓自原帖（远程）</small></span><button class="btn" data-img="${i}">删除</button></div>`).join('');
+  const uploadRows = st.uploads.map((u, i) => `<div class="wb-file"><span>${esc(u.name)}<small>${isVideoFile(u) ? '视频' : '图片'} · ${Math.round((u.size || 0) / 1024)}KB</small></span><button class="btn" data-del="${i}">删除</button></div>`).join('');
+  const rows = fetchedRows + uploadRows;
+  files.innerHTML = rows || `<p class="wb-hint">${key === 'repost' ? '还没有文件。在第 3 步点「＋ 添加图片 / ＋ 添加视频」。' : '还没有文件。在第 3 步点「＋ 添加图片 / ＋ 添加视频」；纯文本可以一个都不加。'}</p>`;
   [thumbs, files].forEach((box) => box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => removeFile(st, +b.dataset.del))));
+  files.querySelectorAll('[data-img]').forEach((b) => b.addEventListener('click', () => {
+    st.images.splice(+b.dataset.img, 1);   // 删掉抓来的那张图
+    render();
+  }));
 }
 // 原创模式：内容类型跟着文件走
 function setType(st, type) {
@@ -500,6 +507,7 @@ async function fetchPost() {
     if (!r.ok) { setStatus(r.error || '没抓到。', 'bad'); return; }
     const st = S.repost;
     st.url = url; st.title = r.title || ''; st.text = r.text || ''; st.images = (r.images || []).filter((u) => /^https?:\/\//.test(u || ''));
+    $('#wb-text').value = st.text;   // 抓回来的正文要填进正文框，才能改、才能接着写
     st.source = { platform: r.platform, author: r.author, fetchedAt: r.fetchedAt, url: r.url || url };
     st.fetched = true;
     const bits = [`已抓取：${r.title || '（无标题）'}`];
