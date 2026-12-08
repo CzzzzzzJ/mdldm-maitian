@@ -3,7 +3,7 @@
 //
 // md 约定（发布 skill 的模板，见麦田仓库 skills/maitian-publish）：
 //   头部：「> 序号：31」「> 定时发布：2026-11-05 18:00」
-//   ## 三、B站       **标题：** / **简介：** / **标签：**（#标签 空格分隔）
+//   ## 三、B站       **标题：** / **简介：** / **标签：**（#标签 空格分隔；封面只要 16:9，没有就警告，不退回 4:3）
 //   ## 四、小红书     **标题：** / **正文：**（正文最后一行是 #话题）
 //   ## 五、抖音       **标题：** / **正文：**
 //   ## 六、视频号     **短标题：** / **描述：**
@@ -77,7 +77,7 @@ const pick = (...ks) => ks.filter(has);
 
 const platforms = {};
 let s;
-if ((s = sec('B站'))) platforms.bilibili = { covers: pick('4x3'), title: field(s, '标题'), desc: field(s, '简介'), tags: hashTags(field(s, '标签') || '') };
+if ((s = sec('B站'))) platforms.bilibili = { covers: pick('16x9'), title: field(s, '标题'), desc: field(s, '简介'), tags: hashTags(field(s, '标签') || '') };
 if ((s = sec('小红书'))) { const b = splitTopics(field(s, '正文') || ''); platforms.xhs = { covers: pick('3x4'), title: field(s, '标题'), body: b.body, topics: b.topics }; }
 if ((s = sec('抖音'))) { const b = splitTopics(field(s, '正文') || ''); platforms.douyin = { covers: pick('4x3', '3x4'), title: field(s, '标题'), body: b.body, topics: b.topics }; }
 if ((s = sec('视频号'))) { const b = splitTopics(field(s, '描述') || ''); platforms.channels = { covers: pick('4x3', '3x4'), shortTitle: field(s, '短标题'), body: b.body, topics: b.topics }; }
@@ -131,6 +131,7 @@ if (existsSync(target)) {
 writeFileSync(target, JSON.stringify(out, null, 2) + '\n');
 
 const { errors, warnings } = validate(out, new Set(files));
+if (out.platforms.bilibili && !has('16x9')) warnings.push('B站：没有 封面/cover-16x9.jpg，不会改用 4:3（4:3 由 B站从 16:9 自动截取）');
 if (out.platforms.kuaishou && !has('3x4')) warnings.push('快手：没有 封面/cover-3x4.png，不会改用 4:3');
 // Instagram 网页上传单个文件最大 1GB（PolarisCreationConstants.MAX_FILE_SIZE）：成片太大要先转一版
 if (out.platforms.instagram && !out.platforms.instagram.video && video && statSync(join(dir, video)).size > 1e9) {
