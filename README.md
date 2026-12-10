@@ -313,6 +313,10 @@ iPhone 桌面 / 锁屏常驻显示全平台粉丝、今日涨粉、最新一期�
 
 > 微信群码 7 天有效（这张 12 月 16 日前可扫），我会定期换；扫不进去就提个 Issue 喊我一声。
 
+### WayToBot 社区
+
+麦田也是 [WayToBot](https://waytobot.com/?utm_source=maitian&utm_medium=readme) 社区的开源工具之一。WayToBot 是一群在做 Personal Agent 的构建者，线上 Space、线下大会都在搞。想认识做 Bot、做 Agent 的朋友，可以来这边看看 👉 [waytobot.com](https://waytobot.com/?utm_source=maitian&utm_medium=readme)
+
 觉得有用就点个 ⭐ Star，这是我继续改下去的动力；遇到问题直接提 [Issue](https://github.com/CzzzzzzJ/mdldm-maitian/issues)。
 
 ## Star History
