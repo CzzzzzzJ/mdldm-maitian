@@ -68,7 +68,7 @@ const ALL_IDS = ['bilibili', 'xhs', 'douyin', 'channels', 'youtube', 'x', 'insta
 // 每次都重算：知识站可能在系统页停用（SITE 热更新），停用的平台由 config.disabled 决定
 const canPublish = id => id !== 'zsz' || !SITE?.salesOnly;
 const ALL = () => ALL_IDS.filter(id => (id !== 'zsz' || SITE) && !DISABLED.has(id) && canPublish(id));   // 没配自有站点就不管 zsz；停用的不管
-const LOGIN_PAGES = { wechat: 'https://mp.weixin.qq.com/', bilibili: 'https://member.bilibili.com/platform/upload/video/frame', xhs: 'https://creator.xiaohongshu.com/publish/publish?source=official&target=video', douyin: 'https://creator.douyin.com/creator-micro/content/upload', channels: 'https://channels.weixin.qq.com/platform/post/create', kuaishou: 'https://cp.kuaishou.com/article/publish/video', zhihu: 'https://www.zhihu.com/upload-video', youtube: 'https://studio.youtube.com/', x: 'https://x.com/home', instagram: 'https://www.instagram.com/', threads: 'https://www.threads.com/', get zsz() { return SITE ? SITE.admin : ''; } };
+const LOGIN_PAGES = { wechat: 'https://mp.weixin.qq.com/', bilibili: 'https://member.bilibili.com/platform/upload/video/frame', xhs: 'https://creator.xiaohongshu.com/publish/publish?source=official&target=video', douyin: 'https://creator.douyin.com/creator-micro/content/upload', channels: 'https://channels.weixin.qq.com/platform/post/create', kuaishou: 'https://cp.kuaishou.com/article/publish/video', zhihu: 'https://www.zhihu.com/upload-video', youtube: 'https://studio.youtube.com/', x: 'https://x.com/home', instagram: 'https://www.instagram.com/', threads: 'https://www.threads.com/', weibo: 'https://weibo.com/', get zsz() { return SITE ? SITE.admin : ''; } };
 
 // 上传批次：config.batches 里没写到的平台（比如新接入的 Threads）排在最后单独一批，避免被漏掉
 const BATCHES = () => { const b = config.batches || []; const rest = ALL_IDS.filter(id => !b.flat().includes(id)); return rest.length ? [...b, rest] : b; };
@@ -339,6 +339,7 @@ async function sync(ep, ids, quiet = false) {
 const today = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 let SKIP_METRICS = [];   // hub metrics --skip xhs：这次不采的平台
 async function collectMetrics(ep) {
+  if (!ep.dir) return null;   // 微博这类没有工程目录的期不按工程采（它有自己的一套）
   const pj = loadProject(ep.dir), day = today(), lines = []; let total = 0, totalDelta = 0, any = false;
   const tasks = getTasks(ep.id).filter(t => canPublish(t.platform) && collectors[t.platform] && pj.platforms[t.platform] && t.state === 'published' && !SKIP_METRICS.includes(t.platform));
   if (!tasks.length) return null;
@@ -366,19 +367,30 @@ async function accountMetricsReport() {
     if (results.some(r => r.error)) throw new Error('部分账号采集失败，请查看流量页');
   } catch (e) { throw Object.assign(e, { quiet: true }); }
 }
+// 微博：读自己主页最近 20 条（要专用 Chrome 里登录过微博）
+async function collectWeiboReport() {
+  const uid = String((config.weibo && config.weibo.uid) || '').trim();
+  if (!uid || SKIP_METRICS.includes('weibo')) return null;
+  const { collectWeibo } = await import('./weibo.mjs');
+  const r = await collectWeibo({ uid, day: today() });
+  return `微博：${r.count} 条`;
+}
 async function metricsReport(list, { accounts = true } = {}) {
   // 账号作品的每日采集需单独启用；失败不能阻断旧工程日报。
   if (accounts && config.accountTrafficAuto === true) {
     try { await accountMetricsReport(); }
     catch (e) { console.error('账号作品采集失败：' + e.message); }
   }
+  // 微博：自己主页的每条微博也算一期，和其他平台一样每天采一次（config.weibo.uid 没配就不采）
+  const weiboLine = await collectWeiboReport().catch((e) => `微博采集失败：${e.message}`);
   const parts = [];
   for (const ep of list) { const r = await collectMetrics(ep).catch((e) => `【${ep.name}】采集出错：${e.message}`); if (r) parts.push(r); }
   // 粉丝：每天一次，和流量一起采
   const fl = await collectFollowers(null, SKIP_METRICS).catch((e) => ({ 出错: e.message }));   // --skip 的平台粉丝也不采
   const flLine = Object.entries(fl).map(([p, r]) => `${NAMES[p] || p} ${r && r.total != null ? r.total.toLocaleString('en-US') : r}`).join('｜');
   await board({ cachedSales: true });
-  if (parts.length) await notify(`📊 流量日报 ${today()}\n\n粉丝：${flLine}\n\n${parts.join('\n\n')}${config.board ? `\n\n看板：${config.board.url}` : ''}`);
+  const all = [...(weiboLine ? [weiboLine] : []), ...parts];
+  if (all.length) await notify(`📊 流量日报 ${today()}\n\n粉丝：${flLine}\n\n${all.join('\n\n')}${config.board ? `\n\n看板：${config.board.url}` : ''}`);
   else console.log('没有已发布的平台可采集');
 }
 

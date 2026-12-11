@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS samples (ts TEXT, episode_id TEXT, platform TEXT, vie
 CREATE TABLE IF NOT EXISTS site_channels (source TEXT PRIMARY KEY, label TEXT, reg INTEGER, vip INTEGER, orders INTEGER, revenue REAL, updated_at TEXT);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS logs (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, episode_id TEXT, platform TEXT, action TEXT, result TEXT);
+CREATE TABLE IF NOT EXISTS workbench_drafts (id TEXT PRIMARY KEY, title TEXT, payload TEXT, created_at TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS workbench_requests (id TEXT PRIMARY KEY, draft_id TEXT, payload TEXT, status TEXT, url TEXT, note TEXT, created_at TEXT, updated_at TEXT);
 `);
 const siteColumns = new Set(db.prepare('PRAGMA table_info(site_daily)').all().map(c => c.name));
 for (const [name, type] of [['refund', 'REAL'], ['paid_users', 'INTEGER'], ['visitors', 'INTEGER']]) {
@@ -35,8 +37,15 @@ const taskColumns = new Set(db.prepare('PRAGMA table_info(tasks)').all().map(c =
 for (const name of ['published_at', 'published_title']) {
   if (!taskColumns.has(name)) db.exec(`ALTER TABLE tasks ADD COLUMN ${name} TEXT`);
 }
+// 老库补列：发布请求的结果（发完了、链接、备注）
+const requestColumns = new Set(db.prepare('PRAGMA table_info(workbench_requests)').all().map(c => c.name));
+for (const name of ['url', 'note', 'updated_at']) {
+  if (!requestColumns.has(name)) db.exec(`ALTER TABLE workbench_requests ADD COLUMN ${name} TEXT`);
+}
 const now = () => new Date().toISOString();
-export const NAMES = { bilibili: 'B站', xhs: '小红书', douyin: '抖音', channels: '视频号', kuaishou: '快手', zhihu: '知乎', youtube: 'YouTube', x: 'X', instagram: 'Instagram', threads: 'Threads', wechat: '公众号', zsz: '知识站' };
+export const NAMES = { bilibili: 'B站', xhs: '小红书', douyin: '抖音', channels: '视频号', kuaishou: '快手', zhihu: '知乎', youtube: 'YouTube', x: 'X', instagram: 'Instagram', threads: 'Threads', wechat: '公众号', weibo: '微博', zsz: '知识站' };
+// 微博的每条微博也算一期（没有工程目录），和大屏里的发布工程分开
+export const isWeiboPost = (id) => String(id || '').startsWith('weibo-');
 // 已经到位、不允许再跑的状态（防重）
 export const LOCKED = ['filled', 'awaiting_user', 'scheduled', 'published'];
 export const STATE_CN = { planned: '计划中', pending: '等待', running: '进行中', filled: '已填好', awaiting_user: '待你点发布', scheduled: '已定时', published: '已发布', failed: '异常', not_logged_in: '未登录', stopped: '已停止', skipped: '跳过' };
