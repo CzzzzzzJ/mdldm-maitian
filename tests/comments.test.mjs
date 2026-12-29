@@ -24,6 +24,16 @@ test('规则分类', () => {
   assert.equal(K.ruleTag('太实用啦'), '夸奖');
 });
 
+test('情绪粗判', () => {
+  assert.equal(K.ruleSentiment('太实用啦'), 'pos');
+  assert.equal(K.ruleSentiment('要用的功能全砍了'), 'neg');
+  assert.equal(K.ruleSentiment('网址是哪个？'), 'neu');
+});
+
+test('AI 输出容错：去掉代码块和结尾逗号', () => {
+  assert.deepEqual(K.parseLoose('```json\n{"a":[1,2,],"b":"x"}\n```'), { a: [1, 2], b: 'x' });
+});
+
 test('链接解析', () => {
   assert.equal(K.xhsNoteId('https://www.xiaohongshu.com/explore/6b2e1615000000001100e36c?xsec_token=a'), '6b2e1615000000001100e36c');
   assert.equal(K.bvid('https://www.bilibili.com/video/BV1SwSMzmEvd/'), 'BV1SwSMzmEvd');
@@ -51,9 +61,9 @@ test('页面数据：待回只算作者没回的主评论', () => {
     { id: 'd', text: '666' },
   ]);
   const v = K.commentsView();
-  assert.equal(v.total, 3);
-  assert.deepEqual(v.waiting.map(w => w.key), ['xhs:a']);
-  assert.equal(v.platforms.find(p => p.id === 'xhs').n, 3);
-  assert.equal(v.episodes[0].platforms.xhs.n, 3);
+  assert.equal(v.comments.length, 3);
+  assert.ok(v.comments.every(c => !('user' in c) && ['pos', 'neu', 'neg'].includes(c.s)));
+  assert.deepEqual(v.comments.filter(c => !c.reply && !c.answered && ['提问', '求资料'].includes(c.tag)).map(c => c.key), ['xhs:a']);
+  assert.equal(v.episodes[0].id, 'ep1');
   assert.ok(K.commentsDigest().includes('待你回 1 条'));
 });
