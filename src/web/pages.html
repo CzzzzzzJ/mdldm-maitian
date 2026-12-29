@@ -210,6 +210,39 @@ function vCalendar() {
         return `<a class="cal-e ${c}" href="#/ep/${encodeURIComponent(e.id)}" title="${esc(e.name)}${tip ? ' · ' + esc(tip) : ''}">${img}<div><b>${esc(e.nick)}</b><span><i></i>${spanT} · ${t}${e.views > 1 ? ' · ' + fmt(e.views) : ''}</span></div></a>`; }).join('')}</div>`; }).join('')}</div></div>
   <div class="cal-lg"><span><i class="ok"></i>已发布</span><span><i class="sch"></i>已定时</span><span><i class="todo"></i>等你点发布</span><span><i class="plan"></i>计划中</span><span><i class="bad"></i>异常</span></div>`;
 }
+// 评论：跨平台看评论区在聊什么、关键词反映什么、能推算出什么（只读，不回复）
+const CM_COLOR = { 提问: '#0a66d1', 求资料: '#5e5ce6', 想买: '#1f9d4c', 建议反馈: '#00a1d6', 夸奖: '#34c759', 玩梗互动: '#fa9d3b', 水评表情: '#d1d1d6', 负面: '#d70015', 广告引流: '#8e8e93', 其他: '#e5e5ea' };
+const cmBar = (tags) => { const t = Object.entries(tags).sort((a, b) => b[1] - a[1]), n = t.reduce((s, x) => s + x[1], 0) || 1; return `<div class="cm-tags">${t.map(([k, v]) => `<i style="width:${v / n * 100}%;background:${CM_COLOR[k] || '#e5e5ea'}" title="${esc(k)} ${v}"></i>`).join('')}</div><div class="cm-legend">${t.map(([k, v]) => `<span style="--c:${CM_COLOR[k] || '#e5e5ea'}">${esc(k)} ${v}</span>`).join('')}</div>`; };
+const cmEp = (C, id) => { const e = C.names[id]; return e ? (e.episode ? `第 ${e.episode} 期 ` : '') + e.name.split('｜')[0].slice(0, 22) : id; };
+const cmQuote = (C, c) => `<div class="cm-q">${esc(c.text.slice(0, 120))}<small>${PN[c.platform]} · ${esc(cmEp(C, c.episode))}${c.likes ? ` · 赞 ${c.likes}` : ''}${c.time ? ` · ${esc(c.time)}` : ''}</small></div>`;
+async function vComments() {
+  const C = await api('/api/comments');
+  const btn = abtn({ type: 'comments' }, '现在采集评论', 'pri');
+  const head = `<div class="h1">评论</div><p class="lead">最近 ${C.days} 天各期作品的评论区：大家在聊什么、提到的关键词说明了什么、能推算出什么。只读评论，不会替你回复。</p>`;
+  if (!C.total) return `${head}<div class="panel" style="align-items:flex-start;gap:10px"><b>还没有评论数据</b><span style="color:var(--t2)">${C.enabled ? '每天采完流量后会自动读一次评论。' : '在 config.json 里加上 "comments": { "enabled": true }，每天采完流量后会自动读评论；也可以现在手动采一次。'}目前支持小红书（只读页面）和 B站。</span>${btn}</div>`;
+  const status = [C.collectedAt ? `评论更新于 ${when(C.collectedAt)}` : '', C.analyzedAt ? `分析于 ${when(C.analyzedAt)}` : (C.aiOn ? '还没做 AI 分析' : 'AI 分析已关闭，只有本地统计'), C.aiError ? `<span style="color:var(--crit)">上次分析失败：${esc(C.aiError.slice(0, 60))}</span>` : ''].filter(Boolean).join(' · ');
+  const praise = (C.tags['夸奖'] || 0) + (C.tags['水评表情'] || 0);
+  const tiles = `<div class="grid g4">${tile('评论总数', fmt(C.total), C.fresh ? `近 7 天新增 ${C.fresh}` : `${C.platforms.filter(p => p.n).length} 个平台`)}${tile('待你回', fmt(C.waiting.length), '提问、求资料、想买、建议、负面里你还没回的')}${tile('认真留言', pct(C.total - praise, C.total), '除了夸奖和表情以外的评论占比')}${tile('最多的一类', esc(Object.entries(C.tags).sort((a, b) => b[1] - a[1])[0]?.[0] || '–'), `${Object.entries(C.tags).sort((a, b) => b[1] - a[1])[0]?.[1] || 0} 条`)}</div>`;
+  const plats = C.platforms.filter(p => p.n || p.summary).map(p => `<div class="panel cm-plat"><h3>${logo(p.id)}${PN[p.id]}<small>${p.n} 条 · ${p.episodes} 期${p.rate != null ? ` · 评论率 ${(p.rate * 100).toFixed(2)}%` : ''}</small></h3>
+    ${p.summary ? `<div class="cm-sum">${esc(p.summary)}</div>` : ''}${(p.traits || []).length ? `<ul class="cm-traits">${p.traits.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+    ${cmBar(p.tags)}
+    ${p.keywords.length ? `<div class="cm-legend" style="margin-top:10px">高频词：${p.keywords.slice(0, 8).map(k => esc(k.word) + ' ' + k.n).join('、')}</div>` : ''}
+    ${p.top.length ? `<div style="margin-top:8px">${p.top.slice(0, 3).map(c => cmQuote(C, c)).join('')}</div>` : ''}</div>`).join('');
+  const maxN = Math.max(...C.keywords.map(k => k.n), 1);
+  const cloud = C.keywords.length ? `<div class="cm-cloud">${C.keywords.map(k => `<span style="font-size:${13 + Math.round(k.n / maxN * 15)}px;opacity:${.55 + k.n / maxN * .45}" title="${Object.entries(k.platforms).map(([p, n]) => PN[p] + ' ' + n).join('，')}">${esc(k.word)}<sub>${k.n}</sub></span>`).join('')}</div>` : '<span style="color:var(--t3)">评论太少，还统计不出高频词</span>';
+  const kwMean = C.aiKeywords.length ? `<div class="cm-kw">${C.aiKeywords.map(k => `<b>${esc(k.word)}</b><span>${esc(k.meaning)}</span>`).join('')}</div>` : `<span style="color:var(--t3)">${C.aiOn ? '等 AI 分析完成后，这里会解释每个关键词反映出什么' : '打开 AI 分析后，这里会解释每个关键词反映出什么'}</span>`;
+  const inf = C.inferences.length ? `<div class="grid g3">${C.inferences.map(i => `<div class="panel cm-inf"><h3>${esc(i.title)}</h3><p>${esc(i.detail)}</p>${i.evidence.slice(0, 2).map(c => cmQuote(C, c)).join('')}${i.action ? `<div class="act">→ ${esc(i.action)}</div>` : ''}</div>`).join('')}</div>` : `<div class="panel" style="color:var(--t3)">${C.aiOn ? '还没有推算结果，下次采集后会自动分析' : 'AI 分析已关闭'}</div>`;
+  const wait = C.waiting.length ? `<div class="panel">${C.waiting.slice(0, 12).map(w => `<div class="cm-wait">${logo(w.platform)}<div><span class="cm-chip">${esc(w.tag)}</span>${esc(w.text.slice(0, 160))}<small>${esc(cmEp(C, w.episode))}${w.why ? ' · ' + esc(w.why) : ''}${w.time ? ' · ' + esc(w.time) : ''}</small></div></div>`).join('')}</div>` : '<div class="panel" style="color:var(--t3)">没有待回的评论</div>';
+  const cps = C.platforms.map(p => p.id);
+  const eps = `<div class="panel" style="overflow-x:auto"><table class="cm-ep"><thead><tr><th>期</th>${cps.map(p => `<th class="n">${PN[p]}</th>`).join('')}<th class="n">待回</th><th class="hide-m">这期评论</th></tr></thead><tbody>${C.episodes.map(e => `<tr><td><a href="#/ep/${encodeURIComponent(e.id)}">${esc(cmEp(C, e.id))}</a></td>${cps.map(p => `<td class="n">${e.platforms[p] ? `${e.platforms[p].n}${e.platforms[p].rate != null && e.platforms[p].n ? `<small>${(e.platforms[p].rate * 100).toFixed(1)}%</small>` : ''}` : '<span style="color:var(--t3)">–</span>'}</td>`).join('')}<td class="n">${e.waiting ? `<b style="color:var(--warn)">${e.waiting}</b>` : '<span style="color:var(--t3)">0</span>'}</td><td class="hide-m" style="color:var(--t2)">${esc(e.summary)}</td></tr>`).join('')}</tbody></table></div>`;
+  return `${head}<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-6px 2px 14px;color:var(--t3);font-size:12.5px">${btn}<span>${status}</span></div>${tiles}
+    ${sec('各平台在聊什么', '颜色条是评论分类')}<div class="grid g2">${plats}</div>
+    ${sec('关键词', '数字 = 出现在几条评论里，悬停看分平台')}<div class="grid g2"><div class="panel">${cloud}</div><div class="panel"><div style="font-weight:600;margin-bottom:4px">反映出什么</div>${kwMean}</div></div>
+    ${sec('推算', '根据评论内容推出来的结论和建议')}${inf}
+    ${sec('待你回', `${C.waiting.length} 条 · 回复请自己去平台点`)}${wait}
+    ${sec('每期评论', '数字下面是评论率（评论 ÷ 播放）')}${eps}`;
+}
+
 function vArchive() {
   if (!O.episodes.length) return `<div class="h1">档案</div><p class="lead">还没有登记的期数。</p>`;
   return `<div class="h1">档案</div><p class="lead">每一期发了什么、发到哪、数据怎么样。</p>
@@ -516,7 +549,7 @@ async function render(forceSettingsRender = false) {
         if (!settingsDirty) S = Array.isArray(settings?.bilibiliAccounts) ? settings : null;
       }
     }
-    body = h.startsWith('#/ep/') ? await vEpisode(decodeURIComponent(h.slice(5))) : ({ traffic: vTraffic, calendar: vCalendar, convert: vConvert, archive: vArchive, system: vSystem }[key] || vTraffic)();
+    body = h.startsWith('#/ep/') ? await vEpisode(decodeURIComponent(h.slice(5))) : await ({ traffic: vTraffic, calendar: vCalendar, convert: vConvert, comments: vComments, archive: vArchive, system: vSystem }[key] || vTraffic)();
   } catch (e) { body = `<div class="empty" style="height:40vh">出错了：${esc(e.message)}</div>`; }
   if (h !== (location.hash || '#/traffic')) return;
   if (editingSystem()) return;
