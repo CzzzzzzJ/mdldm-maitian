@@ -38,6 +38,8 @@ test('链接解析', () => {
   assert.equal(K.xhsNoteId('https://www.xiaohongshu.com/explore/6b2e1615000000001100e36c?xsec_token=a'), '6b2e1615000000001100e36c');
   assert.equal(K.bvid('https://www.bilibili.com/video/BV1SwSMzmEvd/'), 'BV1SwSMzmEvd');
   assert.equal(K.xhsNoteId('https://example.com'), null);
+  assert.equal(K.awemeId('https://www.douyin.com/video/7724615729240116531'), '7724615729240116531');
+  assert.equal(K.awemeId('https://www.douyin.com/user/self'), null);
 });
 
 test('关键词：一条评论一个词只算一次，广告和链接不算', () => {

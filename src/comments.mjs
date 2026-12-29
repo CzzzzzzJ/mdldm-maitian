@@ -1,7 +1,8 @@
 // 评论监控与分析：读各平台评论 → 存本机 → 关键词统计 + 分类 + （可选）AI 跨平台分析
-// 只读：不回复、不删、不点赞。小红书只读已渲染的页面（从自己主页点进笔记），B站在登录态下调公开的评论接口。
+// 只读：不回复、不删、不点赞。小红书只读已渲染的页面（从自己主页点进笔记），B站在登录态下调公开的评论接口，
+// 抖音、视频号读创作者后台「评论管理」页面上已经渲染出来的评论（只点「选择作品」和「查看回复」，不碰点赞/删除/回复）。
 // 配置（config.json，可选）：
-//   "comments": { "enabled": true, "platforms": ["xhs","bilibili"], "days": 30, "ai": true, "aiCommand": "claude", "model": "sonnet", "notify": false }
+//   "comments": { "enabled": true, "platforms": ["xhs","bilibili","douyin"], "days": 30, "ai": true, "aiCommand": "claude", "model": "sonnet", "notify": false }
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import { db, episodes, getTasks, getMeta, setMeta, NAMES } from './db.mjs';
@@ -17,7 +18,7 @@ CREATE TABLE IF NOT EXISTS comment_analysis (scope TEXT PRIMARY KEY, n INTEGER, 
 `);
 if (!db.prepare('PRAGMA table_info(comments)').all().some(c => c.name === 'sentiment')) db.exec('ALTER TABLE comments ADD COLUMN sentiment TEXT');
 
-export const COMMENT_PLATFORMS = ['xhs', 'bilibili'];
+export const COMMENT_PLATFORMS = ['xhs', 'bilibili', 'douyin'];
 export const TAGS = ['提问', '求资料', '想买', '建议反馈', '夸奖', '玩梗互动', '水评表情', '负面', '广告引流', '其他'];
 export const NEED_REPLY = ['提问', '求资料', '想买', '建议反馈', '负面'];
 const C = () => ({ platforms: COMMENT_PLATFORMS, days: 30, ai: true, aiCommand: 'claude', model: 'sonnet', ...(config.comments || {}) });
@@ -131,7 +132,64 @@ async function collectBili(list, drv, log) {
     }
   }, { wait: 5000 });
 }
-const COLLECT = { xhs: collectXhs, bilibili: collectBili };
+
+// ---------- 抖音：创作者后台「评论管理」，在「选择作品」里点开那一条，读页面上的评论 ----------
+export const awemeId = (url) => (String(url || '').match(/(?:video|note)\/(\d{15,})/) || [])[1] || null;
+const DY_PICK = `(async (aid) => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const item = (el) => { const k = Object.keys(el).find(k => k.startsWith('__reactFiber')); let f = el[k]; for (let i = 0; i < 20 && f; i++, f = f.return) { const v = f.memoizedProps && f.memoizedProps.item; if (v && v.item_id) return v; } return null; };
+  const open = [...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.innerText === '选择作品');
+  if (!open) return { error: '页面上没有「选择作品」（可能没登录）' };
+  open.click(); await sleep(2500 + Math.random() * 1500);
+  for (let round = 0; round < 12; round++) {
+    const els = [...document.querySelectorAll('.creator-unified-work-main')];
+    for (const el of els) { const v = item(el); if (v && v.item_id_plain === aid) { const n = Number(v.comment_count) || 0; if (n) el.click(); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return { count: n }; } }
+    const last = els[els.length - 1]; if (!last) break;
+    last.scrollIntoView({ block: 'end' }); let sc = last.parentElement; while (sc && sc.scrollHeight <= sc.clientHeight + 2) sc = sc.parentElement; if (sc) sc.scrollTop += 900;
+    await sleep(1800 + Math.random() * 1200);
+  }
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  return { error: '「选择作品」里没找到这条作品' };
+})`;
+const DY_READ = `(async (maxRounds) => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const end = () => /暂时没有更多了/.test(document.body.innerText);
+  for (let i = 0; i < maxRounds; i++) {
+    const more = [...document.querySelectorAll('button[class*=load-reply]')].filter(b => /查看|展开/.test(b.innerText));
+    for (const b of more.slice(0, 3)) { b.scrollIntoView({ block: 'center' }); b.click(); await sleep(1500 + Math.random() * 1200); }
+    if (end() && !more.length) break;
+    const last = [...document.querySelectorAll('[class*=comment-item-]')].pop(); if (!last) break;
+    last.scrollIntoView({ block: 'end' }); let sc = last.parentElement; while (sc && sc.scrollHeight <= sc.clientHeight + 2) sc = sc.parentElement; if (sc) sc.scrollTop += 1200;
+    await sleep(1800 + Math.random() * 1500);
+  }
+  const out = [];
+  for (const el of document.querySelectorAll('[class*=comment-item-]')) {
+    const k = Object.keys(el).find(k => k.startsWith('__reactFiber')); let f = el[k];
+    for (let i = 0; i < 4 && f; i++, f = f.return) { const p = f.memoizedProps || {}; const c = p.comment; if (!c || !c.comment_id) continue;
+      out.push({ id: c.comment_id, parentId: p.levelOneCid || null, user: c.user_info?.screen_name || '', userId: c.user_info?.user_id || '', isAuthor: !!c.is_author,
+        text: c.text || '', ts: c.create_time ? c.create_time * 1000 : null, time: c.create_time ? new Date(c.create_time * 1000).toISOString().slice(0, 10) : '',
+        likes: Number(c.digg_count) || 0, replies: Number(c.reply_count) || 0, hasPicture: !!(c.image_list || []).length }); break; }
+  }
+  return { total: (document.body.innerText.match(/共 (\\d+) 条评论/) || [])[1] || '', ended: end(), items: out };
+})`;
+async function collectDouyin(list, drv, log) {
+  await drv.withTab('https://creator.douyin.com/creator-micro/interactive/comment', async (tab) => {
+    for (const { ep, url } of list) {
+      const aid = awemeId(url); if (!aid) { log(`抖音 ${ep.id}：链接里没有作品编号，跳过`); continue; }
+      const pick = await drv.evaluate(tab, `(${DY_PICK})(${JSON.stringify(aid)})`, 90000).catch(e => ({ error: e.message }));
+      if (pick.error) { log(`抖音 ${ep.id}：${pick.error}`); await jitter(2000, 3500); continue; }
+      if (!pick.count) { saveRun(ep.id, 'douyin', 0, 0, true); log(`抖音 ${ep.id}：0 条`); await jitter(1500, 3000); continue; }
+      await jitter(4000, 6000);
+      const r = await drv.evaluate(tab, `(${DY_READ})(12)`, 180000).catch(e => ({ error: e.message }));
+      if (r.error) { log(`抖音 ${ep.id}：读取出错 ${String(r.error).slice(0, 120)}`); continue; }
+      saveComments('douyin', ep.id, r.items); saveRun(ep.id, 'douyin', r.total || pick.count, r.items.length, r.ended);
+      log(`抖音 ${ep.id}：共 ${r.total || pick.count} 条，读到 ${r.items.length}${r.ended ? '' : '（没读到底）'}`);
+      await jitter(3000, 5000);
+    }
+  }, { wait: 9000 });
+}
+
+const COLLECT = { xhs: collectXhs, bilibili: collectBili, douyin: collectDouyin };
 
 // 最近 N 天的期数里，各平台有作品链接的 → 读评论
 export async function collectComments({ id = null, only = null, log = console.log } = {}) {
@@ -291,6 +349,7 @@ export function commentsView() {
   return {
     enabled: commentsOn(), days: c.days, platforms: c.platforms, comments, episodes: eps,
     ai: ai && { overall: ai.overall || null, platforms: ai.platforms || {}, keywords: ai.keywords || [], inferences: (ai.inferences || []).map(i => ({ ...i, evidence: keyed(i.evidence) })) },
+    state: Object.fromEntries(c.platforms.map(p => { const r = db.prepare('SELECT MAX(at) at, SUM(collected) n FROM comment_runs WHERE platform=?').get(p); return [p, { login: getMeta('login:' + p) || '', lastRun: r?.at || '', ever: !!r?.at }]; })),
     analyzedAt: row?.at || '', aiOn: c.ai !== false, aiError: getMeta('commentsAiError') || '', collectedAt: getMeta('commentsAt') || '',
   };
 }

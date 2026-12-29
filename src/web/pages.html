@@ -210,12 +210,28 @@ function vCalendar() {
         return `<a class="cal-e ${c}" href="#/ep/${encodeURIComponent(e.id)}" title="${esc(e.name)}${tip ? ' · ' + esc(tip) : ''}">${img}<div><b>${esc(e.nick)}</b><span><i></i>${spanT} · ${t}${e.views > 1 ? ' · ' + fmt(e.views) : ''}</span></div></a>`; }).join('')}</div>`; }).join('')}</div></div>
   <div class="cal-lg"><span><i class="ok"></i>已发布</span><span><i class="sch"></i>已定时</span><span><i class="todo"></i>等你点发布</span><span><i class="plan"></i>计划中</span><span><i class="bad"></i>异常</span></div>`;
 }
-// 评论：先看大家怎么评价、情绪如何，再看在说什么（词云）、夸/吐槽/想要，最后是对比、推算和待回。只读，不回复
-// 视觉沿用大屏的配色和质感（白卡、柔光、分段彩条、灰底胶囊、彩色标签），版式按评论自己的阅读顺序排
+// 评论：先看大家怎么评价、情绪如何，再看在说什么（词云）、夸/吐槽/想要，最后是平台、对比、推算和待回。只读，不回复
+// 视觉沿用大屏的配色和质感；每个出现平台的地方都带品牌 logo 和品牌色
 let CMD = null, CMT = 0, CMcs = [], cmSide = null;
-const CM_S = { pos: ['正面', '#30b35a'], neu: ['中性', '#d1d1d6'], neg: ['负面', '#ff3b4f'] };
+const CM_S = { pos: ['正面', '#30b35a'], neu: ['中性', '#c7c7cc'], neg: ['负面', '#ff3b4f'] };
 const CM_TAG = { 提问: '#0a84ff', 求资料: '#5e5ce6', 想买: '#30b35a', 建议反馈: '#32ade6', 夸奖: '#34c759', 玩梗互动: '#ff9f0a', 水评表情: '#d1d1d6', 负面: '#ff3b4f', 广告引流: '#8e8e93', 其他: '#e5e5ea' };
 const CM_NEED = ['提问', '求资料', '想买', '建议反馈', '负面'];
+// 品牌强调色（抖音的 logo 是黑底，光晕和条用它的红/青）
+const CM_BRAND = { xhs: ['#ff2442', '#ff8a9b'], bilibili: ['#00a1d6', '#fb7299'], douyin: ['#fe2c55', '#25f4ee'], channels: ['#fa9d3b', '#ffd08a'], youtube: ['#ff0033', '#ff8a8a'], x: ['#1d1d1f', '#8e8e93'] };
+const cmB = (p, i = 0) => (CM_BRAND[p] || ['#0071e3', '#7ab8ff'])[i];
+const CM_IC = {
+  pos: '<path d="M7 10v11M2 12v7a2 2 0 0 0 2 2h12.4a2 2 0 0 0 2-1.6l1.4-7A2 2 0 0 0 17.8 10H14V5a2.5 2.5 0 0 0-2.5-2.5L7 10" />',
+  neg: '<path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />',
+  want: '<path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6l-4.9 3.6 1.9-5.8L4 8.8h6.1z" />',
+  bulb: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z" />',
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z" />',
+  fire: '<path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-3 2-5 5-5 8 0 4 3 7 7 7z" />',
+  cloud: '<path d="M4 7h16M4 12h10M4 17h13" />',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8" />',
+};
+const cmIc = (k, c) => `<span class="cm-ic" style="--c:${c}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${CM_IC[k]}</svg></span>`;
+const cmH = (k, c, title, note = '') => `<div class="ph cm-ph">${cmIc(k, c)}<h3>${title}</h3>${note ? `<span class="note">${note}</span>` : ''}</div>`;
 const cmShort = (e) => e ? String(e.name).split(/[｜|]/)[0].trim() : '';
 const cmTiny = (e) => e ? (e.episode ? e.episode + ' 期' : cmShort(e).split(/[，,。：:]/)[0].slice(0, 8)) : '';
 const cmName = (e) => e ? `${e.episode ? e.episode + ' 期 ' : ''}${cmShort(e).slice(0, 18)}` : '';
@@ -223,9 +239,16 @@ const cmCount = (cs) => { const n = { pos: 0, neu: 0, neg: 0 }; for (const c of 
 const cmScore = (n) => { const t = n.pos + n.neu + n.neg; return t ? Math.round((n.pos + n.neu * .5) / t * 100) : null; };
 const cmTone = (s) => s == null ? '还没有评论' : s >= 75 ? '口碑很好' : s >= 60 ? '整体偏正面' : s >= 45 ? '褒贬都有' : '负面偏多';
 const cmToneC = (s) => s == null ? '#c7c7cc' : s >= 60 ? '#30b35a' : s >= 45 ? '#ff9f0a' : '#ff3b4f';
-const cmThumb = (id) => { const e = (O.episodes || []).find(x => x.id === id); return e && e.covers?.length ? `<img src="/cover?id=${encodeURIComponent(id)}&k=${e.covers.includes('4x3') ? '4x3' : e.covers[0]}&w=160" alt="">` : '<i></i>'; };
-const cmSeg = (n, h = 10) => { const t = n.pos + n.neu + n.neg; return `<div class="cm-seg-bar" style="height:${h}px">${t ? ['pos', 'neu', 'neg'].filter(k => n[k]).map(k => `<i style="flex:${n[k]} 1 0;background:${CM_S[k][1]}" title="${CM_S[k][0]} ${n[k]}（${pct(n[k], t)}）"></i>`).join('') : '<i style="flex:1;background:var(--bg)"></i>'}</div>`; };
-const cmQuote = (c) => `<div class="cm-q"><i style="background:${CM_S[c.s]?.[1] || '#ccc'}"></i><div><p>${esc(c.text.slice(0, 150))}</p><small>${logo(c.platform)}<span>${esc(cmName(CMD.episodes.find(e => e.id === c.episode)))}</span>${c.likes ? `<span>♥ ${c.likes}</span>` : ''}${c.time ? `<span>${esc(c.time)}</span>` : ''}</small></div></div>`;
+const cmCover = (id, w = 160) => { const e = (O.episodes || []).find(x => x.id === id); const d = (CMD?.episodes || []).find(x => x.id === id), ph = `<i class="cm-noc">${esc(d?.episode || '番')}</i>`; if (e && e.covers?.length) return `<img src="/cover?id=${encodeURIComponent(id)}&k=${e.covers.includes('4x3') ? '4x3' : e.covers[0]}&w=${w}" alt="" onerror="this.outerHTML=${esc(JSON.stringify(ph))}">`; return ph; };
+const cmSeg = (n, h = 8) => { const t = n.pos + n.neu + n.neg; return `<div class="cm-seg" style="height:${h}px">${t ? ['pos', 'neu', 'neg'].filter(k => n[k]).map(k => `<i style="flex:${n[k]} 1 0;background:${CM_S[k][1]}" title="${CM_S[k][0]} ${n[k]}（${pct(n[k], t)}）"></i>`).join('') : '<i style="flex:1;background:rgba(0,0,0,.05)"></i>'}</div>`; };
+// 环形图：parts=[[值,颜色]]，中间放 center
+function cmRing(parts, size, stroke, center = '') {
+  const r = (size - stroke) / 2, L = 2 * Math.PI * r, tot = parts.reduce((s, p) => s + p[0], 0) || 1, gap = parts.filter(p => p[0]).length > 1 ? 3 : 0;
+  let off = 0;
+  const arcs = parts.filter(p => p[0]).map(([v, c], i) => { const len = Math.max(v / tot * L - gap, 1.5); const a = `<circle r="${r}" cx="${size / 2}" cy="${size / 2}" fill="none" stroke="${c}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${len} ${L}" stroke-dashoffset="${-off}" style="--d:${i * 120}ms"/>`; off += v / tot * L; return a; }).join('');
+  return `<div class="cm-ring" style="width:${size}px;height:${size}px"><svg viewBox="0 0 ${size} ${size}"><circle r="${r}" cx="${size / 2}" cy="${size / 2}" fill="none" stroke="rgba(0,0,0,.05)" stroke-width="${stroke}"/><g transform="rotate(-90 ${size / 2} ${size / 2})">${arcs}</g></svg><div class="cm-ring-c">${center}</div></div>`;
+}
+const cmQuote = (c, full = false) => `<div class="cm-q"><span class="cm-qlg">${logo(c.platform)}<i style="background:${CM_S[c.s]?.[1] || '#ccc'}"></i></span><div><p${full ? ' class="full"' : ''}>${esc(c.text.slice(0, 160))}</p><small><b style="color:${cmB(c.platform)}">${PN[c.platform]}</b><span>${esc(cmName(CMD.episodes.find(e => e.id === c.episode)))}</span>${c.likes ? `<span class="cm-like">♥ ${c.likes}</span>` : ''}${c.time ? `<span>${esc(c.time)}</span>` : ''}</small></div></div>`;
 function cmWords(cs) {
   const m = new Map();
   for (const c of cs) for (const w of c.w || []) { const k = m.get(w) || { w, n: 0, s: 0 }; k.n++; k.s += c.s === 'pos' ? 1 : c.s === 'neg' ? -1 : 0; m.set(w, k); }
@@ -257,8 +280,9 @@ function cmShowWord(word) {
   const hit = CMcs.filter(c => parts.some(p => (c.w || []).includes(p) || c.text.toLowerCase().includes(p)));
   document.querySelectorAll('[data-cmw]').forEach(el => el.classList.toggle('on', el.dataset.cmw === word));
   const box = $('#cm-said'); if (!box) return; cmSide ??= box.innerHTML;
-  const n = cmCount(hit);
-  box.innerHTML = `<div class="ph"><h3>「${esc(word)}」</h3><span class="note"><a href="#" data-cmreset>‹ 返回</a></span></div><div class="cm-said-n"><b>${hit.length}</b>条评论提到${['pos', 'neg'].filter(k => n[k]).map(k => `<span><i style="background:${CM_S[k][1]}"></i>${CM_S[k][0]} ${n[k]}</span>`).join('')}</div>${cmSeg(n, 6)}<div class="pb cm-scroll" style="margin-top:6px">${hit.slice(0, 10).map(cmQuote).join('') || '<div class="empty" style="height:80px">没有原话</div>'}</div>`;
+  const n = cmCount(hit), byp = [...new Set(hit.map(c => c.platform))];
+  box.innerHTML = `<div class="ph cm-ph"><span class="cm-ic cm-wordic">“</span><h3>${esc(word)}</h3><span class="note"><a href="#" data-cmreset>‹ 返回关键词</a></span></div>
+    <div class="cm-said-n"><b>${hit.length}</b><span>条评论提到</span><span class="cm-said-p">${byp.map(p => logo(p)).join('')}</span></div>${cmSeg(n, 6)}<div class="pb cm-scroll" style="margin-top:8px">${hit.slice(0, 12).map(c => cmQuote(c)).join('') || '<div class="empty" style="height:80px">没有原话</div>'}</div>`;
 }
 if (typeof window !== 'undefined' && !window.cmBound && typeof addEventListener === 'function') {
   window.cmBound = 1;
@@ -273,75 +297,83 @@ async function vComments() {
   if (!CMD || Date.now() - CMT > 60000) { CMD = await api('/api/comments'); CMT = Date.now(); }
   const D = CMD, scope = decodeURIComponent((location.hash || '').split('/')[2] || ''), ep = D.episodes.find(e => e.id === scope) || null;
   const cs = ep ? D.comments.filter(c => c.episode === ep.id) : D.comments; CMcs = cs;
-  const btn = abtn({ type: 'comments' }, '现在采集评论');
+  const ST = D.state || {}, PL = D.platforms;
+  const btn = abtn({ type: 'comments' }, '现在采集评论', 'pri');
   const status = [D.collectedAt ? `评论 ${when(D.collectedAt)} 更新` : '', D.analyzedAt ? `AI ${when(D.analyzedAt)} 分析` : (D.aiOn ? '还没做 AI 分析' : 'AI 分析已关闭'), D.aiError ? '<span style="color:var(--crit)">上次分析失败</span>' : ''].filter(Boolean).join(' · ');
   const per = (id) => D.comments.filter(c => c.episode === id);
-  const seg = `<div class="cm-scope"><a href="#/comments" class="${ep ? '' : 'on'}">全部<small>${D.comments.length}</small></a>${D.episodes.map(e => { const k = per(e.id).length; return `<a href="#/comments/${encodeURIComponent(e.id)}" class="${ep?.id === e.id ? 'on' : ''}${k ? '' : ' none'}" title="${esc(e.name)}">${esc(cmTiny(e))}<small>${k}</small></a>`; }).join('')}</div>`;
-  const head = `<div class="cm-head"><div class="h1">评论</div><div class="cm-tools"><span>${status}</span>${btn}</div></div>${seg}`;
-  if (!D.comments.length) return `${head}<div class="panel empty" style="height:260px;flex-direction:column;gap:12px"><b style="color:var(--t1)">还没有评论数据</b><span>${D.enabled ? '每天采完流量后会自动读一次评论。' : '在 config.json 里加上 "comments": { "enabled": true }，每天采完流量后会自动读评论。'}目前支持小红书和 B站。</span>${btn}</div>`;
-  if (!cs.length) return `${head}<div class="panel empty" style="height:240px;flex-direction:column;gap:8px"><b style="color:var(--t1)">${esc(cmName(ep))}</b><span>${Object.keys(ep.platforms).map(p => PN[p]).join('、')}都读过了，还没有评论</span></div>`;
+  const pstate = (p) => ST[p]?.login === 'out' ? ['掉线', 'bad'] : !ST[p]?.ever ? ['待采集', 'wait'] : ['已接入', 'ok'];
+  const head = `<div class="cm-head"><div><div class="h1">评论</div><div class="cm-lead">${PL.map(p => `<span class="cm-pst ${pstate(p)[1]}" title="${PN[p]} ${pstate(p)[0]}">${logo(p)}</span>`).join('')}<span>${PL.length} 个平台 · 最近 ${D.days} 天 · 只读评论，不替你回复</span></div></div><div class="cm-tools"><span>${status}</span>${btn}</div></div>
+  <div class="cm-scope"><a href="#/comments" class="${ep ? '' : 'on'}"><span class="cm-sall">全</span>全部<small>${D.comments.length}</small></a>${D.episodes.map(e => { const k = per(e.id).length; return `<a href="#/comments/${encodeURIComponent(e.id)}" class="${ep?.id === e.id ? 'on' : ''}${k ? '' : ' none'}" title="${esc(e.name)}">${cmCover(e.id, 80)}${esc(cmTiny(e))}<small>${k}</small></a>`; }).join('')}</div>`;
+  if (!D.comments.length) return `${head}<div class="panel empty" style="height:260px;flex-direction:column;gap:12px"><b style="color:var(--t1)">还没有评论数据</b><span>${D.enabled ? '每天采完流量后会自动读一次评论。' : '在 config.json 里加上 "comments": { "enabled": true }，每天采完流量后会自动读评论。'}</span>${btn}</div>`;
+  if (!cs.length) return `${head}<div class="panel empty" style="height:240px;flex-direction:column;gap:12px"><div class="cm-emptylg">${Object.keys(ep.platforms).map(p => logo(p)).join('')}</div><b style="color:var(--t1)">${esc(cmName(ep))}</b><span>${Object.keys(ep.platforms).map(p => PN[p]).join('、')}都读过了，还没有评论</span></div>`;
   const n = cmCount(cs), tot = cs.length, sc = cmScore(n), A = ep ? ep.ai : D.ai?.overall;
   const waiting = cs.filter(c => !c.reply && !c.answered && CM_NEED.includes(c.tag));
-  const byP = D.platforms.map(p => ({ p, cs: cs.filter(c => c.platform === p) })).filter(x => x.cs.length);
-  const views = (e) => Object.values(e.platforms).reduce((s, x) => s + (x.views || 0), 0);
-  const vw = ep ? views(ep) : D.episodes.reduce((s, e) => s + views(e), 0), fresh = cs.filter(c => c.fresh).length;
+  const views = (e, p) => p ? (e.platforms[p]?.views || 0) : Object.values(e.platforms).reduce((s, x) => s + (x.views || 0), 0);
+  const eps = ep ? [ep] : D.episodes, vw = eps.reduce((s, e) => s + views(e), 0), fresh = cs.filter(c => c.fresh).length;
+  const plats = (ep ? Object.keys(ep.platforms) : PL).map(p => ({ p, cs: cs.filter(c => c.platform === p), v: eps.reduce((s, e) => s + views(e, p), 0) }));
 
-  // ① 第一眼：大家怎么评价 + 情绪
-  const verdict = A?.verdict || `${tot} 条评论，正面 ${n.pos} 条、负面 ${n.neg} 条`;
+  // ① 大家怎么评价：一句话评价 + 代表评论 + 口碑环
+  const q = cs.filter(c => !c.reply && c.s === 'pos' && !['水评表情', '广告引流'].includes(c.tag)).sort((a, b) => b.likes - a.likes || b.text.length - a.text.length)[0];
   const hero = `<div class="panel cm-hero" style="--c:${cmToneC(sc)}">
-    <div class="cm-hl"><div class="eyebrow">${ep ? `${ep.episode ? `第 ${esc(ep.episode)} 期` : esc(cmShort(ep).slice(0, 12))} · 观众口碑` : `最近 ${D.days} 天 · 观众口碑`}</div>
-      <div class="cm-say">${esc(verdict)}</div>${ep ? `<div class="cm-sub">${esc(ep.name)}</div>` : ''}
-      ${(() => { const q = cs.filter(c => !c.reply && c.s === 'pos' && !['水评表情', '广告引流'].includes(c.tag)).sort((a, b) => b.likes - a.likes || b.text.length - a.text.length)[0]; return q ? `<div class="cm-hq"><p>${esc(q.text.slice(0, 80))}</p><small>${logo(q.platform)}${esc(cmName(D.episodes.find(e => e.id === q.episode)))}${q.likes ? ` · ♥ ${q.likes}` : ''}</small></div>` : ''; })()}
-      <div class="cm-chips">${byP.map(x => `<div class="pl">${logo(x.p)}<div><b>${x.cs.length}</b><span>条评论</span></div></div>`).join('')}<span class="gpill">评论率<b>${vw ? (tot / vw * 100).toFixed(2) + '%' : '–'}</b></span>${fresh ? `<span class="gpill">近 7 天新增<b>${fresh}</b></span>` : ''}<span class="gpill">待你回<b class="${waiting.length ? 'neg' : ''}">${waiting.length}</b></span></div></div>
-    <div class="cm-hr"><div class="lab">口碑指数</div><div class="cm-score"><span class="val">${sc ?? '–'}</span><em style="color:${cmToneC(sc)};background:color-mix(in srgb,${cmToneC(sc)} 13%,transparent)">${cmTone(sc)}</em></div>
-      <div class="comp-bar cm-comp">${['pos', 'neu', 'neg'].filter(k => n[k]).map(k => `<i style="flex:${n[k]} 1 0;background:${CM_S[k][1]}"></i>`).join('')}</div>
-      <div class="cm-legs">${['pos', 'neu', 'neg'].map(k => `<div><i style="background:${CM_S[k][1]}"></i><span>${CM_S[k][0]}</span><b>${n[k]}</b><small>${pct(n[k], tot)}</small></div>`).join('')}</div></div></div>`;
+    <div class="cm-hl">
+      <div class="cm-eyebrow">${ep ? `${cmCover(ep.id, 120)}<span>${ep.episode ? `第 ${esc(ep.episode)} 期` : esc(cmShort(ep).slice(0, 12))} · 观众口碑</span>` : `<span class="cm-dot"></span><span>最近 ${D.days} 天 · ${D.episodes.length} 期 · 观众口碑</span>`}</div>
+      <div class="cm-say">${esc(A?.verdict || `${tot} 条评论，正面 ${n.pos} 条、负面 ${n.neg} 条`)}</div>${ep ? `<div class="cm-sub">${esc(ep.name)}</div>` : ''}
+      ${q ? `<div class="cm-hq"><span class="cm-hqm">“</span><p>${esc(q.text.slice(0, 90))}</p><small>${logo(q.platform)}<b style="color:${cmB(q.platform)}">${PN[q.platform]}</b>${esc(cmName(D.episodes.find(e => e.id === q.episode)))}${q.likes ? ` · ♥ ${q.likes}` : ''}</small></div>` : ''}
+      <div class="cm-kpis"><div><span>评论</span><b>${tot}</b></div><div><span>评论率</span><b>${vw ? (tot / vw * 100).toFixed(2) + '%' : '–'}</b></div><div><span>近 7 天新增</span><b>${fresh}</b></div><div><span>待你回</span><b class="${waiting.length ? 'warn' : ''}">${waiting.length}</b></div></div>
+    </div>
+    <div class="cm-hr">${cmRing([[n.pos, CM_S.pos[1]], [n.neu, CM_S.neu[1]], [n.neg, CM_S.neg[1]]], 188, 16, `<b>${sc ?? '–'}</b><span>口碑指数</span>`)}
+      <div class="cm-hrr"><em class="cm-tone" style="color:${cmToneC(sc)};background:color-mix(in srgb,${cmToneC(sc)} 12%,transparent)">${cmTone(sc)}</em>
+      ${['pos', 'neu', 'neg'].map(k => `<div class="cm-leg"><i style="background:${CM_S[k][1]}"></i><span>${CM_S[k][0]}</span><b>${n[k]}</b><small>${pct(n[k], tot)}</small></div>`).join('')}
+      <div class="cm-fn">正面算 1 分，中性算半分</div></div></div></div>`;
 
-  // ② 大家在说什么：词云 + 关键词含义 / 原话
+  // ② 四个平台一排：logo + 数量 + 情绪
+  const strip = `<div class="cm-strip" style="--n:${plats.length}">${plats.map(({ p, cs: pc, v }) => { const pn = cmCount(pc), s = cmScore(pn), st = pstate(p);
+    return `<div class="cm-pt${pc.length ? '' : ' zero'}" style="--b:${cmB(p)};--b2:${cmB(p, 1)}"><div class="cm-pth">${logo(p)}<div><b>${PN[p]}</b><small class="${st[1]}">${pc.length ? (v ? `评论率 ${(pc.length / v * 100).toFixed(2)}%` : '已接入') : st[1] === 'bad' ? '登录掉线，扫码后补采' : st[1] === 'wait' ? '下次采集时读取' : '还没有评论'}</small></div></div>
+      <div class="cm-ptv"><span class="val">${pc.length}</span><span>条</span>${s != null ? `<em style="color:${cmToneC(s)}">口碑 ${s}</em>` : ''}</div>${cmSeg(pn, 6)}</div>`; }).join('')}</div>`;
+
+  // ③ 大家在说什么
   const ws = cmWords(cs), mx = Math.max(...ws.map(w => w.n), 1);
   const wcol = (w) => { const r = w.s / w.n; return r > .3 ? '#1f9d4c' : r < -.3 ? '#e0323f' : w.theme ? '#1d1d1f' : ['#0071e3', '#5e5ce6', '#6e6e73', '#00a1d6'][w.w.length % 4]; };
-  const cloud = ws.length ? `<div id="cm-cloud" class="cm-cloud">${ws.map((w, i) => `<a href="#" data-cmw="${esc(w.w)}" style="font-size:${Math.round(13 + Math.pow(w.n / mx, .85) * 36)}px;color:${wcol(w)};font-weight:${w.theme || i < 5 ? 650 : 500}">${esc(w.w)}</a>`).join('')}</div>` : '<div class="empty">评论太少，还拼不出词云</div>';
+  const cloud = ws.length ? `<div id="cm-cloud" class="cm-cloud">${ws.map((w, i) => `<a href="#" data-cmw="${esc(w.w)}" style="font-size:${Math.round(13 + Math.pow(w.n / mx, .85) * 38)}px;color:${wcol(w)};font-weight:${w.theme || i < 5 ? 700 : 500}">${esc(w.w)}</a>`).join('')}</div>` : '<div class="empty">评论太少，还拼不出词云</div>';
   const kwAI = (D.ai?.keywords || []).filter(k => String(k.word).split(/[\/、]/).some(p => cs.some(c => c.text.toLowerCase().includes(p.trim().toLowerCase()))));
-  const said = `<div class="ph"><h3>关键词说明了什么</h3><span class="note">点词看原话</span></div><div class="pb ins cm-scroll">${kwAI.map(k => `<a href="#" class="in cm-kwrow" data-cmw="${esc(k.word)}"><em>${esc(k.word)}</em><div>${esc(k.meaning)}</div></a>`).join('') || '<div class="empty" style="height:120px">点左边的词看原话</div>'}</div>`;
-  const words = `<div class="cm-row cm-r-words${ws.length < 16 ? ' few' : ''}"><div class="panel cm-cloudp"><div class="ph"><h3>大家在说什么</h3><span class="note"><i class="dot" style="background:#1f9d4c"></i>偏正面<i class="dot" style="background:#e0323f;margin-left:10px"></i>偏负面<span style="margin-left:10px">字越大提到越多</span></span></div><div class="pb">${cloud}</div></div><div class="panel cm-side" id="cm-said">${said}</div></div>`;
+  const said = `${cmH('bulb', '#5e5ce6', '关键词说明了什么', '点词看原话')}<div class="pb cm-scroll cm-kws">${kwAI.map(k => { const parts = String(k.word).split(/[\/、]/).map(x => x.trim().toLowerCase()), hp = [...new Set(cs.filter(c => parts.some(p => c.text.toLowerCase().includes(p))).map(c => c.platform))]; return `<a href="#" class="cm-kw" data-cmw="${esc(k.word)}"><div><em>${esc(k.word)}</em><span class="cm-kwp">${hp.map(p => logo(p)).join('')}</span></div><p>${esc(k.meaning)}</p></a>`; }).join('') || '<div class="empty" style="height:120px">点左边的词看原话</div>'}</div>`;
+  const words = `<div class="cm-row cm-r-words${ws.length < 16 ? ' few' : ''}"><div class="panel cm-cloudp">${cmH('cloud', '#0071e3', '大家在说什么', '<i class="dot" style="background:#1f9d4c"></i>偏正面<i class="dot" style="background:#e0323f;margin-left:10px"></i>偏负面<span style="margin-left:10px">字越大提到越多</span>')}<div class="pb">${cloud}</div></div><div class="panel cm-side" id="cm-said">${said}</div></div>`;
 
-  // ③ 夸什么 / 吐槽什么 / 想要什么
+  // ④ 夸什么 / 吐槽什么 / 想要什么
   const top = (f) => cs.filter(f).sort((a, b) => b.likes - a.likes || b.text.length - a.text.length);
-  const col = (title, c, items, quotes, count) => `<div class="panel cm-col" style="--c:${c}"><div class="ph"><h3><i class="cm-ic" style="background:${c}"></i>${title}</h3><span class="note">${count} 条评论</span></div>
-    ${items.length ? `<ol>${items.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : '<div class="cm-none">暂时没有</div>'}<div class="cm-cq">${quotes.slice(0, 2).map(cmQuote).join('')}</div></div>`;
+  const col = (ic, title, c, items, quotes, count) => `<div class="panel cm-col" style="--c:${c}">${cmH(ic, c, title, `${count} 条`)}
+    ${items.length ? `<ol>${items.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : '<div class="cm-none">暂时没有</div>'}<div class="cm-cq">${quotes.slice(0, 2).map(x => cmQuote(x)).join('')}</div></div>`;
   const posQ = top(c => c.s === 'pos' && !['水评表情', '广告引流'].includes(c.tag)), negQ = top(c => c.s === 'neg' && c.tag !== '广告引流'), wantQ = top(c => ['提问', '求资料', '想买', '建议反馈'].includes(c.tag));
-  const three = `<div class="sec"><h2>夸什么 · 吐槽什么 · 想要什么</h2><span class="note">${A ? 'AI 从评论里归纳' : '还没做 AI 分析，先放原话'}</span></div><div class="grid g3 cm-g">${col('夸什么', '#30b35a', A?.praise || [], posQ, n.pos)}${col('吐槽什么', '#ff3b4f', A?.complaints || [], negQ, n.neg)}${col('想要什么', '#0a84ff', A?.wants || [], wantQ, wantQ.length)}</div>`;
+  const three = `<div class="sec"><h2>夸什么 · 吐槽什么 · 想要什么</h2><span class="note">${A ? 'AI 从评论里归纳' : '还没做 AI 分析，先放原话'}</span></div><div class="grid g3 cm-g">${col('pos', '夸什么', '#30b35a', A?.praise || [], posQ, n.pos)}${col('neg', '吐槽什么', '#ff3b4f', A?.complaints || [], negQ, n.neg)}${col('want', '想要什么', '#0a84ff', A?.wants || [], wantQ, wantQ.length)}</div>`;
 
-  // ④ 对比：每期口碑（全部）/ 各平台（单期） + 评论类型
+  // ⑤ 各平台的观众
+  const pcards = plats.filter(x => x.cs.length || !ep);
+  const audience = `<div class="sec"><h2>各平台的观众</h2><span class="note">同一条内容，不同平台的人关心的不一样</span></div><div class="grid cm-g cm-pcs" style="--n:${Math.min(pcards.length, 4)}">${pcards.map(({ p, cs: pc, v }) => { const pn = cmCount(pc), s = cmScore(pn), pa = D.ai?.platforms?.[p] || {}, pw = pc.filter(c => !c.reply && !c.answered && CM_NEED.includes(c.tag)).length, st = pstate(p), best = pc.filter(c => !c.reply && !['水评表情', '广告引流'].includes(c.tag)).sort((a, b) => b.likes - a.likes || b.text.length - a.text.length)[0];
+    return `<div class="panel cm-plat${pc.length ? '' : ' zero'}" style="--b:${cmB(p)};--b2:${cmB(p, 1)}"><div class="cm-plh">${logo(p)}<div><b>${PN[p]}</b><small>${pc.length ? `${pc.length} 条评论${v ? `<br>评论率 ${(pc.length / v * 100).toFixed(2)}%` : ''}` : st[1] === 'bad' ? '登录掉线' : st[1] === 'wait' ? '下次采集时读取' : '还没有评论'}</small></div>${pc.length ? cmRing([[pn.pos, CM_S.pos[1]], [pn.neu, CM_S.neu[1]], [pn.neg, CM_S.neg[1]]], 54, 6, `<b style="font-size:15px;color:${cmToneC(s)}">${s}</b>`) : ''}</div>
+      ${pc.length ? `${pa.summary ? `<p>${esc(pa.summary)}</p>` : ''}${(pa.traits || []).length ? `<div class="cm-traits">${pa.traits.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}${best ? `<div class="cm-best"><span>最有代表性的一条</span><p>${esc(best.text.slice(0, 70))}</p></div>` : ''}${pw ? `<div class="cm-pw">${pw} 条等你回</div>` : ''}` : `<div class="cm-zero">${st[1] === 'bad' ? '扫码登录后，下次采集会把这个平台的评论补上' : '这个平台还没读到评论'}</div>`}</div>`; }).join('')}</div>`;
+
+  // ⑥ 对比：每期（全部）/ 评论类型
   const tags = Object.entries(cs.reduce((m, c) => (m[c.tag] = (m[c.tag] || 0) + 1, m), {})).sort((a, b) => b[1] - a[1]);
-  const typeCard = `<div class="panel"><div class="ph"><h3>评论都是什么</h3><span class="note">${tot} 条</span></div><div class="comp-bar cm-comp">${tags.map(([t, k]) => `<i style="flex:${k} 1 0;background:${CM_TAG[t] || '#ccc'}" title="${esc(t)} ${k}"></i>`).join('')}</div>
-    <div class="cm-types">${tags.map(([t, k]) => `<div><i style="background:${CM_TAG[t] || '#ccc'}"></i><span>${esc(t)}</span><b>${k}</b><small>${pct(k, tot)}</small></div>`).join('')}</div></div>`;
-  let cmp;
+  const typeCard = `<div class="panel">${cmH('chat', '#ff9f0a', '评论都是什么', `${tot} 条`)}<div class="cm-types">${cmRing(tags.map(([t, k]) => [k, CM_TAG[t] || '#ccc']), 150, 18, `<b>${tags.length}</b><span>类</span>`)}
+    <div class="cm-tl">${tags.map(([t, k]) => `<div><i style="background:${CM_TAG[t] || '#ccc'}"></i><span>${esc(t)}</span><b>${k}</b><small>${pct(k, tot)}</small></div>`).join('')}</div></div></div>`;
+  let cmp = '';
   if (!ep) {
     const rows = D.episodes.map(e => ({ e, ec: per(e.id) })).filter(r => r.ec.length), mxn = Math.max(...rows.map(r => r.ec.length), 1);
-    cmp = `<div class="panel"><div class="ph"><h3>每期口碑</h3><span class="note">条长 = 评论数 · 点开看单期</span></div>${rows.map(({ e, ec }) => { const s = cmScore(cmCount(ec)), v = views(e); return `<a class="cm-er" href="#/comments/${encodeURIComponent(e.id)}">${cmThumb(e.id)}<div class="cm-en"><b>${esc(cmShort(e))}</b><small>${e.episode ? `第 ${e.episode} 期 · ` : ''}${ec.length} 条${v ? ` · 评论率 ${(ec.length / v * 100).toFixed(1)}%` : ''}</small></div><div class="cm-eb"><span style="width:${Math.max(ec.length / mxn * 100, 6)}%">${cmSeg(cmCount(ec), 8)}</span></div><em style="color:${cmToneC(s)}">${s}</em></a>`; }).join('')}</div>`;
-  } else {
-    const rows = Object.keys(ep.platforms).map(p => ({ p, pc: cs.filter(c => c.platform === p), v: ep.platforms[p].views })), mxn = Math.max(...rows.map(r => r.pc.length), 1);
-    cmp = `<div class="panel"><div class="ph"><h3>各平台评论</h3><span class="note">条长 = 评论数</span></div>${rows.map(r => { const s = cmScore(cmCount(r.pc)); return `<div class="cm-er">${logo(r.p)}<div class="cm-en"><b>${PN[r.p]}</b><small>${r.pc.length} 条${r.v ? ` · 评论率 ${(r.pc.length / r.v * 100).toFixed(2)}%` : ''}</small></div><div class="cm-eb">${r.pc.length ? `<span style="width:${Math.max(r.pc.length / mxn * 100, 6)}%">${cmSeg(cmCount(r.pc), 8)}</span>` : '<small style="color:var(--t3)">没有评论</small>'}</div><em style="color:${cmToneC(s)}">${s ?? '–'}</em></div>`; }).join('')}</div>`;
+    cmp = `<div class="panel">${cmH('chart', '#0071e3', '每期口碑', '条长 = 评论数 · 点开看单期')}<div class="cm-ers">${rows.map(({ e, ec }) => { const s = cmScore(cmCount(ec)), bp = Object.keys(e.platforms).map(p => [p, ec.filter(c => c.platform === p).length]).filter(x => x[1]);
+      return `<a class="cm-er" href="#/comments/${encodeURIComponent(e.id)}">${cmCover(e.id)}<div class="cm-en"><b>${esc(cmShort(e))}</b><small>${e.episode ? `第 ${e.episode} 期` : '番外'}<span class="cm-erp">${bp.map(([p, k]) => `<span>${logo(p)}${k}</span>`).join('')}</span></small></div><div class="cm-eb"><span style="width:${Math.max(ec.length / mxn * 100, 6)}%">${cmSeg(cmCount(ec), 8)}</span><small>${ec.length} 条</small></div><em style="color:${cmToneC(s)}">${s}</em></a>`; }).join('')}</div></div>`;
   }
-  const charts = `<div class="sec"><h2>${ep ? '平台和评论类型' : '每期对比'}</h2><span class="note">右边的数字是口碑指数</span></div><div class="cm-row cm-r-cmp">${cmp}${typeCard}</div>`;
+  const charts = ep ? `<div class="sec"><h2>评论类型</h2></div><div class="cm-row cm-r-one">${typeCard}</div>` : `<div class="sec"><h2>每期对比</h2><span class="note">右边的数字是口碑指数</span></div><div class="cm-row cm-r-cmp">${cmp}${typeCard}</div>`;
 
-  // ⑤ 各平台观众（全部期）
-  const plats = !ep && byP.length ? `<div class="sec"><h2>各平台的观众</h2></div><div class="grid g${Math.min(byP.length, 3)} cm-g">${byP.map(({ p, cs: pc }) => { const pn = cmCount(pc), pa = D.ai?.platforms?.[p] || {}, pw = pc.filter(c => !c.reply && !c.answered && CM_NEED.includes(c.tag)).length, pv = D.episodes.reduce((s, e) => s + (e.platforms[p]?.views || 0), 0);
-      return `<div class="panel cm-plat" style="--c:var(--p-${p})"><div class="cm-pn">${logo(p)}<b>${PN[p]}</b><small>口碑 <em style="color:${cmToneC(cmScore(pn))}">${cmScore(pn)}</em></small></div>
-        <div class="cm-pv"><span class="val">${pc.length}</span><span>条评论${pv ? ` · 评论率 ${(pc.length / pv * 100).toFixed(2)}%` : ''}${pw ? ` · <b style="color:var(--warn)">${pw} 条待回</b>` : ''}</span></div>${cmSeg(pn, 8)}
-        ${pa.summary ? `<p>${esc(pa.summary)}</p>` : ''}${(pa.traits || []).length ? `<div class="cm-traits">${pa.traits.map(t => `<span class="gpill">${esc(t)}</span>`).join('')}</div>` : ''}</div>`; }).join('')}</div>` : '';
-
-  // ⑥ 推算
+  // ⑦ 推算
   const keys = new Set(cs.map(c => c.key)), infs = (D.ai?.inferences || []).filter(i => !ep || i.evidence.some(k => keys.has(k)));
-  const inf = infs.length ? `<div class="sec"><h2>推算</h2><span class="note">从评论推出来的结论和下一步</span></div><div class="grid ${infs.length % 3 && infs.length % 2 === 0 ? 'g2' : 'g3'} cm-g">${infs.map((i, x) => `<div class="panel cm-inf"><div class="cm-no">${pad(x + 1)}</div><h3>${esc(i.title)}</h3><p>${esc(i.detail)}</p><div class="cm-cq">${i.evidence.map(k => D.comments.find(c => c.key === k)).filter(Boolean).slice(0, 2).map(cmQuote).join('')}</div>${i.action ? `<div class="in cm-act"><em class="k3">下一步</em><div>${esc(i.action)}</div></div>` : ''}</div>`).join('')}</div>` : '';
+  const inf = infs.length ? `<div class="sec"><h2>推算</h2><span class="note">从评论推出来的结论和下一步</span></div><div class="grid ${infs.length % 3 && infs.length % 2 === 0 ? 'g2' : 'g3'} cm-g">${infs.map((i, x) => { const ev = i.evidence.map(k => D.comments.find(c => c.key === k)).filter(Boolean); return `<div class="panel cm-inf"><div class="cm-infh"><span class="cm-no">${pad(x + 1)}</span><span class="cm-infp">${[...new Set(ev.map(c => c.platform))].map(p => logo(p)).join('')}</span></div><h3>${esc(i.title)}</h3><p>${esc(i.detail)}</p><div class="cm-cq">${ev.slice(0, 2).map(c => cmQuote(c)).join('')}</div>${i.action ? `<div class="cm-act"><span>下一步</span><div>${esc(i.action)}</div></div>` : ''}</div>`; }).join('')}</div>` : '';
 
-  // ⑦ 待你回 + 热门评论
+  // ⑧ 待你回 + 热门评论
   const hot = cs.filter(c => !['广告引流', '水评表情'].includes(c.tag)).slice().sort((a, b) => b.likes - a.likes || b.replies - a.replies).slice(0, 6);
-  const last = `<div class="cm-row cm-r-last"><div class="panel"><div class="ph"><h3>待你回</h3><span class="note">${waiting.length} 条 · 回复请自己去平台点</span></div>${waiting.length ? waiting.slice(0, 10).map(w => `<div class="cm-wait"><em style="--c:${CM_TAG[w.tag]}">${esc(w.tag)}</em>${cmQuote(w)}</div>`).join('') : '<div class="empty" style="height:120px">都回过了</div>'}</div>
-    <div class="panel"><div class="ph"><h3>热门评论</h3><span class="note">按点赞，去掉表情和广告</span></div>${hot.map(cmQuote).join('') || '<div class="empty" style="height:120px">还没有</div>'}</div></div>`;
+  const last = `<div class="cm-row cm-r-last"><div class="panel">${cmH('chat', '#ff9f0a', '待你回', `${waiting.length} 条 · 回复请自己去平台点`)}${waiting.length ? waiting.slice(0, 10).map(w => `<div class="cm-wait"><em style="--c:${CM_TAG[w.tag]}">${esc(w.tag)}</em>${cmQuote(w, true)}</div>`).join('') : '<div class="empty" style="height:120px">都回过了</div>'}</div>
+    <div class="panel">${cmH('fire', '#ff3b4f', '热门评论', '按点赞，去掉表情和广告')}${hot.map(c => cmQuote(c, true)).join('') || '<div class="empty" style="height:120px">还没有</div>'}</div></div>`;
   after = cmLayout; cmSide = null;
-  return `${head}${hero}${words}${three}${charts}${plats}${inf}${last}`;
+  return `${head}${hero}${strip}${words}${three}${audience}${charts}${inf}${last}`;
 }
 
 function vArchive() {
