@@ -469,7 +469,7 @@ async function vComments() {
   const alN = AL.abuse.length + AL.ad.length + AL.urgent.length, alMax = Math.max(1, ...Object.values(AL).map(x => x.length));
   const alItem = (c, k) => `<div class="cm-al"><span class="cm-qlg">${logo(c.platform)}<i style="background:${CM_S[c.s]?.[1] || '#ccc'}"></i></span><div class="cm-alb"><p>${esc(c.text.slice(0, 120)) || '<i class="cm-noimg">（图片或表情）</i>'}</p>
     <small><b style="color:${cmB(c.platform)}">${PN[c.platform]}</b><span>${esc(cmName(D.episodes.find(e => e.id === c.episode)))}</span>${c.likes ? `<span class="cm-like">♥ ${c.likes}</span>` : ''}${c.age != null ? `<span>${cmAge(c.age)}</span>` : ''}</small>
-    <em class="cm-why" style="--c:${CM_AK[k].c}">${esc(c.alert.why)}</em></div>${CM_MANAGE[c.platform] ? `<a class="cm-go" href="${CM_MANAGE[c.platform]}" target="_blank" rel="noopener" title="打开${PN[c.platform]}的评论管理，自己去处理">去处理<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 17 17 7M9 7h8v8"/></svg></a>` : ''}</div>`;
+    <em class="cm-why" style="--c:${CM_AK[k].c}">${esc(c.alert.why)}</em></div>${CM_MANAGE[c.platform] ? `<button type="button" class="cm-go" data-act='${esc(JSON.stringify({ type: 'commentOpen', key: c.key, reply: k === 'urgent' && c.platform !== 'xhs' }))}' title="${k === 'urgent' ? (c.platform === 'xhs' ? '在专用 Chrome 打开小红书后台，定位到这条（后台不能回复）' : `在专用 Chrome 打开${PN[c.platform]}后台，定位到这条并点开回复框`) : `在专用 Chrome 打开${PN[c.platform]}后台，定位并高亮这条，删不删自己点`}">${k === 'urgent' && c.platform !== 'xhs' ? '去回复' : '去处理'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 17 17 7M9 7h8v8"/></svg></button>` : ''}</div>`;
   const lane = (k) => { const a = CM_AK[k], L = AL[k];
     return `<div class="cm-lane${L.length ? '' : ' clean'}" style="--c:${a.c};--c2:${a.c2}">${L.length ? cmTex(a.tex, a.c, a.c2, .3 + L.length / alMax * .6, .32) : cmTex('grain', '#30b35a', '#8fe0a8', 1, .22)}
       <div class="cm-lh"><span class="cm-ic" style="--c:${L.length ? a.c : '#30b35a'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${L.length ? a.ic : '<path d="M20 6 9 17l-5-5" />'}</svg></span><div><b>${a.t}</b><small>${L.length ? a.act : a.none}</small></div><span class="cm-lc">${cmR(L.length)}</span></div>
@@ -817,6 +817,8 @@ async function refreshAccountTraffic() {
   accountTraffic = latest;
   await render();
 }
+// 评论直达跑完后把结果（找到了 / 回复框开了 / 没找到）弹一句
+function cmWatchOpen() { const t0 = Date.now(); const tick = async () => { await load(); const x = O.actions.find(z => z.type === 'commentOpen'); if (x && x.done && Date.parse(x.startedAt) >= t0 - 5000) { toast((x.tail.trim().split('\n').at(-1) || (x.ok ? '已打开' : '没打开')).slice(0, 90)); return; } if (Date.now() - t0 < 240000) setTimeout(tick, 3000); }; setTimeout(tick, 3000); }
 function poll() { clearInterval(timer); timer = setInterval(async () => { await load(); if (!busy()) { clearInterval(timer); timer = null; } }, 4000); }
 document.addEventListener('input', (e) => {
   if (e.target.closest?.('#settings-form')) settingsDirty = true;
@@ -944,6 +946,7 @@ document.addEventListener('click', async (e) => {
       return;
     }
     await postJson('/api/action', a);
+    if (a.type === 'commentOpen') { toast('正在 Mac mini 的专用 Chrome 里打开后台…'); cmWatchOpen(); return; }
     toast(a.type === 'doctor' ? (a.platform ? `开始检查${PN[a.platform] || a.platform}…` : '开始全部检查…') : '已开始，跑完会自动刷新');
     await load(); poll();
   } catch (err) { toast(err.message); }

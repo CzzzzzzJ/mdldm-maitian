@@ -540,3 +540,4 @@ a.cm-er:hover>em{transform:scale(1.12)}.cm-er>em{transition:transform .4s var(--
 .cm-clean{display:flex;align-items:center;gap:10px;padding:14px 14px;border-radius:14px;font-size:13px;color:#1f7a3d;background:color-mix(in srgb,#30b35a 8%,#fff);box-shadow:inset 0 0 0 1px color-mix(in srgb,#30b35a 18%,transparent)}
 .cm-clean span{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;background:#30b35a;font-size:12px;font-weight:700;box-shadow:0 0 0 4px color-mix(in srgb,#30b35a 18%,transparent)}
 @media(max-width:1100px){.cm-lanes{grid-template-columns:minmax(0,1fr)}.cm-notice{flex-wrap:wrap}.cm-tick{flex-basis:100%;order:3}}
+.cm-go{border:0;cursor:pointer;font-family:inherit}.cm-go[disabled]{opacity:.45;cursor:progress}
