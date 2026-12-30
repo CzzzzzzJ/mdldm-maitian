@@ -378,12 +378,30 @@ async function handle(req, res) {
     return;
   }
   if (u.pathname === '/api/comment-status') { const keys = String(u.searchParams.get('keys') || '').split(',').filter(k => COMMENT_KEY.test(k)).slice(0, 20); const { commentStatus } = await import('./comment-open.mjs'); return send(res, 200, commentStatus(keys)); }
+  // 回复设置 + 推荐回复（现拟一条 / 按新设置全部重拟）
+  if (u.pathname === '/api/comment-reply-settings') {
+    const K = await import('./comments.mjs');
+    if (req.method !== 'POST') return send(res, 200, K.replySettings());
+    const a = await readJson(req); try { return send(res, 200, K.saveReplySettings(a, saveConfig)); } catch (e) { return send(res, 500, { error: '写配置失败：' + e.message }); }
+  }
+  if (u.pathname === '/api/comment-drafts' && req.method === 'POST') {
+    const a = await readJson(req); if (!COMMENT_KEY.test(String(a.key || ''))) return send(res, 400, { error: '评论编号格式不对' });
+    const K = await import('./comments.mjs'); const [p, ...rest] = a.key.split(':');
+    try { return send(res, 200, { drafts: await K.makeDrafts(p, rest.join(':')) }); } catch (e) { return send(res, 200, { drafts: [], error: e.message }); }
+  }
+  if (u.pathname === '/api/comment-drafts/regen') {
+    if (req.method === 'POST' && !draftRegen.running) {
+      Object.assign(draftRegen, { running: true, done: false, n: 0, error: '', at: Date.now() });
+      import('./comments.mjs').then(K => K.regenDrafts()).then(n => Object.assign(draftRegen, { n }), e => Object.assign(draftRegen, { error: String(e.message || e).slice(0, 120) })).finally(() => Object.assign(draftRegen, { running: false, done: true }));
+    }
+    return send(res, 200, draftRegen);
+  }
   // 评论直达：在本进程里直接开后台页面并定位（不排队、不另起进程），结果随响应返回
   if (u.pathname === '/api/comment-open' && req.method === 'POST') {
     let body = ''; req.on('data', d => body += d); req.on('end', async () => {
       let a; try { a = JSON.parse(body); } catch { return send(res, 400, { error: '请求格式不对' }); }
       if (!COMMENT_KEY.test(String(a.key || ''))) return send(res, 400, { error: '评论编号格式不对' });
-      try { const { openComment } = await import('./comment-open.mjs'); send(res, 200, await openComment(a.key, { reply: !!a.reply })); }
+      try { const { openComment } = await import('./comment-open.mjs'); send(res, 200, await openComment(a.key, { reply: !!a.reply, draft: typeof a.draft === 'string' ? a.draft : null })); }
       catch (e) { send(res, 200, { error: e.message, message: e.message }); }
     });
     return;
@@ -414,6 +432,7 @@ async function handle(req, res) {
   send(res, 404, { error: 'not found' });
 }
 // 默认只绑本机回环。web.host 写成 0.0.0.0（或某一块网卡）才对局域网开放；远程走隧道。
+const draftRegen = { running: false, done: false, n: 0, error: '', at: 0 };
 export function webListenPlan(web = {}) {
   const host = typeof web?.host === 'string' ? web.host.trim() : '';
   const loopback = !host || host === '127.0.0.1' || host === 'localhost' || host === '::1';
