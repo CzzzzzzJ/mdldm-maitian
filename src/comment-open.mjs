@@ -7,7 +7,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { db, getTasks, getEpisode, NAMES } from './db.mjs';
 import { pluginDir, pluginInfo } from './plugin.mjs';
-import { channelsKey } from './comments.mjs';
+import { channelsKey, draftFor, makeDraft, markDeleted, markReplied } from './comments.mjs';
 import { COMMENT_KEY } from './comment-key.mjs';
 export { COMMENT_KEY };
 
@@ -35,11 +35,12 @@ const tabs = new Map();   // 平台 → 上次评论直达开的标签页（同�
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const origin = (u) => { try { return new URL(u).origin + new URL(u).pathname; } catch { return ''; } };
 
-export async function openComment(key, { reply = false, log = () => {} } = {}) {
+export async function openComment(key, { reply = false, log = () => {}, watch = true } = {}) {
   const T0 = Date.now(), ms = () => Date.now() - T0;
   const t = commentTarget(key);
   const nav = await loadNav();
-  const plan = nav.commentNavPlan(t.platform, { commentId: t.id, parentId: t.parentId, workUrl: t.workUrl, channelsKey: t.channelsKey, text: t.text, reply, color: reply ? '#ff9f0a' : '#ff3b4f' });
+  const draft = reply ? draftFor(t.platform, t.id) : '';
+  const plan = nav.commentNavPlan(t.platform, { commentId: t.id, parentId: t.parentId, workUrl: t.workUrl, channelsKey: t.channelsKey, text: t.text, draft, reply, color: reply ? '#ff9f0a' : '#ff3b4f' });
   const drv = await import('./driver.mjs');
   await drv.ensure();
   // 复用：抖音、视频号已经停在评论管理页就不刷新，直接换作品；其他平台在原页面里跳到新地址
@@ -58,11 +59,31 @@ export async function openComment(key, { reply = false, log = () => {} } = {}) {
     catch (e) { if (!/context|navigat|Target closed/i.test(String(e.message)) || k === 3) { r = { error: String(e.message || e).slice(0, 160) }; break; } await sleep(150); }
   }
   r = r || {};
-  const cost = (ms() / 1000).toFixed(1);
   if (r.error) { const m = `${NAMES[t.platform]}：${r.error}`; log(m); return { ...r, platform: t.platform, message: m, shownMs: shown, ms: ms() }; }
-  const msg = r.noReply ? '已定位并高亮（小红书后台不能回复，要去 App 里回）'
-    : plan.reply ? (r.replyOpened ? '已定位并点开回复框，自己写、自己点发送' : `已定位并高亮${r.note ? '，' + r.note : '，回复框没打开，自己点一下「回复」'}`)
-    : '已定位并高亮，删除或屏蔽在页面上自己点';
-  const m = `${NAMES[t.platform]}：${msg}（${cost} 秒）`; log(m);
+  status.set(key, { state: 'open', at: Date.now() });
+  if (watch) watchTab(drv, nav, tab, key, t);
+  // 没提前拟好推荐回复：现拟，拟好时输入框还空着就放进去
+  let drafting = false;
+  if (plan.reply && r.replyOpened && !r.filled) { drafting = true; makeDraft(t.platform, t.id).then(d => d && drv.evaluate(tab, nav.commentNavFill(t.id, d), 3000)).catch(() => {}); }
+  const msg = r.noReply ? '小红书后台不能回复，去 App 里回'
+    : r.filled ? '推荐回复已填好' : drafting ? '正在拟推荐回复…' : r.replyOpened ? '回复框已打开' : '已定位';
+  const m = `${NAMES[t.platform]}：${msg}`; log(m);
   return { ...r, platform: t.platform, message: m, shownMs: shown, ms: ms() };
+}
+
+// 打开之后盯着这个页面：人在上面删掉或回复了，就写回麦田（看板里那条消失 / 变成已回复）
+const status = new Map();   // 评论编号 → { state: open | deleted | replied | closed, at }
+export const commentStatus = (keys) => Object.fromEntries(keys.map(k => [k, status.get(k) || null]));
+function watchTab(drv, nav, tab, key, t) {
+  const until = Date.now() + 30 * 60e3;
+  const tick = async () => {
+    if (Date.now() > until) return status.set(key, { state: 'closed', at: Date.now() });
+    const v = await drv.evaluate(tab, nav.commentNavState(t.id), 3000).catch(() => undefined);
+    if (v === undefined || v === null) return status.set(key, { state: 'closed', at: Date.now() });   // 页面关了、跳走了、换成别的评论
+    if (v.state === 'deleted') { markDeleted(t.platform, t.id); return status.set(key, { state: 'deleted', at: Date.now() }); }
+    if (v.state === 'replied') { markReplied(t.platform, t.id, v.replyText); return status.set(key, { state: 'replied', at: Date.now() }); }
+    if (v.state !== 'open') return status.set(key, { state: 'closed', at: Date.now() });
+    setTimeout(tick, 1000);
+  };
+  setTimeout(tick, 1000);
 }

@@ -377,6 +377,7 @@ async function handle(req, res) {
     });
     return;
   }
+  if (u.pathname === '/api/comment-status') { const keys = String(u.searchParams.get('keys') || '').split(',').filter(k => COMMENT_KEY.test(k)).slice(0, 20); const { commentStatus } = await import('./comment-open.mjs'); return send(res, 200, commentStatus(keys)); }
   // 评论直达：在本进程里直接开后台页面并定位（不排队、不另起进程），结果随响应返回
   if (u.pathname === '/api/comment-open' && req.method === 'POST') {
     let body = ''; req.on('data', d => body += d); req.on('end', async () => {
