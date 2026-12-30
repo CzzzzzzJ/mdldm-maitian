@@ -817,8 +817,6 @@ async function refreshAccountTraffic() {
   accountTraffic = latest;
   await render();
 }
-// 评论直达跑完后把结果（找到了 / 回复框开了 / 没找到）弹一句
-function cmWatchOpen() { const t0 = Date.now(); const tick = async () => { await load(); const x = O.actions.find(z => z.type === 'commentOpen'); if (x && x.done && Date.parse(x.startedAt) >= t0 - 5000) { toast((x.tail.trim().split('\n').at(-1) || (x.ok ? '已打开' : '没打开')).slice(0, 90)); return; } if (Date.now() - t0 < 240000) setTimeout(tick, 3000); }; setTimeout(tick, 3000); }
 function poll() { clearInterval(timer); timer = setInterval(async () => { await load(); if (!busy()) { clearInterval(timer); timer = null; } }, 4000); }
 document.addEventListener('input', (e) => {
   if (e.target.closest?.('#settings-form')) settingsDirty = true;
@@ -946,7 +944,7 @@ document.addEventListener('click', async (e) => {
       return;
     }
     await postJson('/api/action', a);
-    if (a.type === 'commentOpen') { toast('正在 Mac mini 的专用 Chrome 里打开后台…'); cmWatchOpen(); return; }
+    if (a.type === 'commentOpen') { toast('正在专用 Chrome 里打开后台…'); const r = await postJson('/api/comment-open', a); toast(r.message || r.error || '已打开'); return; }
     toast(a.type === 'doctor' ? (a.platform ? `开始检查${PN[a.platform] || a.platform}…` : '开始全部检查…') : '已开始，跑完会自动刷新');
     await load(); poll();
   } catch (err) { toast(err.message); }

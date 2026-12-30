@@ -35,10 +35,11 @@ export async function withTab(url, fn, { wait = 8000 } = {}) {
 // 打开一个放在前台、不自动关闭的页面（评论直达这类「打开给人看」的场景），返回 tabId
 export async function openTab(url) {
   if (mode === 'plugin') throw new Error('插件方式暂不支持评论直达，请用专用 Chrome（driver: direct）');
-  const l = await load(); await l.shim.launchChrome({ foreground: true });
-  const t = await chrome.tabs.create({ url, active: true }); return t.id;
+  await load(); const t = await chrome.tabs.create({ url, active: true }); raiseChrome(); return t.id;
 }
-export async function focusTab(tabId) { if (mode !== 'plugin') { await chrome.tabs.update(tabId, { active: true }).catch(() => {}); } }
+export async function focusTab(tabId) { if (mode !== 'plugin') { await chrome.tabs.update(tabId, { active: true }).catch(() => {}); raiseChrome(); } }
+// 把专用 Chrome 的窗口带到最前面（不等它，osascript 要两三百毫秒）
+export function raiseChrome() { load().then(l => l.shim.launchChrome({ foreground: true })).catch(() => {}); }
 export async function busy() { if (mode !== 'plugin') return false; const j = await bridge.panel('job', [], 30000); return !!(j && j.running); }
 
 // 商店里的插件版本还没有某个平台的适配器（比如新平台刚加、商店还在审核）：这几个平台先跳过并说明
