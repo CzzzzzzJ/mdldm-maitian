@@ -377,6 +377,16 @@ async function handle(req, res) {
     });
     return;
   }
+  // 评论直达：在本进程里直接开后台页面并定位（不排队、不另起进程），结果随响应返回
+  if (u.pathname === '/api/comment-open' && req.method === 'POST') {
+    let body = ''; req.on('data', d => body += d); req.on('end', async () => {
+      let a; try { a = JSON.parse(body); } catch { return send(res, 400, { error: '请求格式不对' }); }
+      if (!COMMENT_KEY.test(String(a.key || ''))) return send(res, 400, { error: '评论编号格式不对' });
+      try { const { openComment } = await import('./comment-open.mjs'); send(res, 200, await openComment(a.key, { reply: !!a.reply })); }
+      catch (e) { send(res, 200, { error: e.message, message: e.message }); }
+    });
+    return;
+  }
   if (u.pathname === '/api/action' && req.method === 'POST') {
     let body = ''; req.on('data', d => body += d); req.on('end', () => {
       let a; try { a = JSON.parse(body); } catch { return send(res, 400, { error: '请求格式不对' }); }
