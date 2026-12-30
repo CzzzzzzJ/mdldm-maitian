@@ -175,16 +175,39 @@ export const followerCollectors = {
 const up = db.prepare(`INSERT INTO followers (day, platform, total, gain, loss, source, collected_at) VALUES (?,?,?,?,?,?,?)
   ON CONFLICT(day, platform) DO UPDATE SET total=excluded.total, gain=COALESCE(excluded.gain, gain), loss=COALESCE(excluded.loss, loss), source=excluded.source, collected_at=excluded.collected_at`);
 const has = db.prepare(`SELECT source FROM followers WHERE day=? AND platform=?`);
+const liveRows = db.prepare(`SELECT day, total FROM followers WHERE platform=? AND source='live' AND total IS NOT NULL ORDER BY day DESC`);
 
 // 存今天的实测值；历史只补还没有实测值的日子
-export function saveFollowers(platform, r) {
-  const now = new Date().toISOString(), t = today();
+export function saveFollowers(platform, r, t = today()) {
+  const now = new Date().toISOString();
   up.run(t, platform, r.total, null, null, 'live', now);
-  let hist = (r.history || []).filter(h => h.day < t).sort((a, b) => a.day < b.day ? 1 : -1), n = 0;
-  if (hist.length && hist[0].total == null) {   // 只有每日净增：从今天的总数往回推每天结束时的总数（今天的净增取平台给的当日数，没有就按 0 算）
-    let run = r.total - (r.todayNet || 0); for (const h of hist) { h.total = run; run -= h.net || 0; }
+  const hist = (r.history || []).filter(h => h && h.day < t).map(h => ({ ...h })).sort((a, b) => a.day < b.day ? 1 : -1);
+  let n = 0;
+  if (hist.length && hist[0].total == null) {   // 只有每日净增：遇库里已有实测值时重新锚定，避免平台增减口径差异一路漂成负数
+    const lives = liveRows.all(platform);
+    const liveMap = new Map(lives.map(row => [row.day, row.total]));
+    let run = Math.max(0, r.total - (r.todayNet || 0));
+    let prevDay = t;
+    for (const h of hist) {
+      let anchor = null;
+      for (const row of lives) if (row.day < prevDay && row.day > h.day) anchor = row.total;
+      if (anchor != null) run = Math.max(0, anchor);
+      if (liveMap.has(h.day)) {
+        const cur = liveMap.get(h.day);
+        h.total = cur;
+        run = Math.max(0, cur - (h.net || 0));
+      } else {
+        h.total = Math.max(0, run);
+        run = Math.max(0, run - (h.net || 0));
+      }
+      prevDay = h.day;
+    }
   }
-  for (const h of hist) { if (h.total == null || (has.get(h.day, platform) || {}).source === 'live') continue; up.run(h.day, platform, h.total, h.gain ?? (h.net > 0 ? h.net : null), h.loss ?? null, 'backfill', now); n++; }
+  for (const h of hist) {
+    if (h.total == null || !Number.isFinite(h.total) || h.total < 0 || (has.get(h.day, platform) || {}).source === 'live') continue;
+    up.run(h.day, platform, Math.round(h.total), h.gain ?? (h.net > 0 ? h.net : null), h.loss ?? null, 'backfill', now);
+    n++;
+  }
   return n;
 }
 export async function collectFollowers(only, skip = []) {

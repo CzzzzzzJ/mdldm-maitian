@@ -49,7 +49,20 @@ function noteDoctorDone(h) {
   }
 }
 const dayStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const gainN = (p, n) => { const t = dayStr(new Date()), b = dayStr(new Date(Date.now() - n * 864e5)); return F[p] && F[p][t] != null && F[p][b] != null ? F[p][t] - F[p][b] : null; };
+const fanGain = (map, n, now = new Date()) => {
+  if (!map) return null;
+  const ds = Object.keys(map).filter(d => map[d] != null).sort();
+  if (ds.length < 2) return null;
+  const t = dayStr(now), b = dayStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
+  if (n <= 1) return map[t] != null && map[b] != null ? map[t] - map[b] : null;
+  const end = map[t] != null ? t : ds[ds.length - 1];
+  if (end <= b) return null;
+  let base = null;
+  for (let i = ds.length - 1; i >= 0; i--) if (ds[i] <= b) { base = ds[i]; break; }
+  if (!base) base = ds[0];
+  return base < end ? map[end] - map[base] : null;
+};
+const gainN = (p, n) => fanGain(F[p], n);
 const latest = (p) => { const d = Object.keys(F[p] || {}).sort(); return d.length ? { day: d[d.length - 1], total: F[p][d[d.length - 1]], n: d.length } : null; };
 const M = (e, p) => ((e.tasks.find(t => t.platform === p) || {}).m) || null;
 const busy = () => O.actions.some(a => !a.done);
