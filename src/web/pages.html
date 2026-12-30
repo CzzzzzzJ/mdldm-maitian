@@ -243,7 +243,14 @@ const cmCover = (id, w = 160) => { const e = (O.episodes || []).find(x => x.id =
 const cmSeg = (n, h = 8) => { const t = n.pos + n.neu + n.neg; return `<div class="cm-seg" style="height:${h}px">${t ? ['pos', 'neu', 'neg'].filter(k => n[k]).map(k => `<i class="cm-sx-${k}" style="flex:${n[k]} 1 0;--c:${CM_S[k][1]}" title="${CM_S[k][0]} ${n[k]}（${pct(n[k], t)}）"></i>`).join('') : '<i class="cm-sx-none" style="flex:1"></i>'}</div>`; };
 // 平台纹理：每个平台一种质感（小红书颗粒、B站条带、抖音丝线、视频号液体、YouTube 棋盘），只是呈现，数据不变
 const CM_TEX = { xhs: 'grain', bilibili: 'bands', douyin: 'threads', channels: 'liquid', youtube: 'tiles', x: 'bands' };
-const cmTank = (p, f, a = .42) => `<canvas class="cm-tank" data-tex="${CM_TEX[p] || 'grain'}" data-f="${Math.max(0, Math.min(1, f || 0)).toFixed(4)}" data-c="${cmB(p)}" data-c2="${cmB(p, 1)}" data-a="${a}" aria-hidden="true"></canvas>`;
+const cmTex = (tex, c, c2, f, a = .42) => `<canvas class="cm-tank" data-tex="${tex}" data-f="${Math.max(0, Math.min(1, f || 0)).toFixed(4)}" data-c="${c}" data-c2="${c2}" data-a="${a}" aria-hidden="true"></canvas>`;
+const cmTank = (p, f, a = .42) => cmTex(CM_TEX[p] || 'grain', cmB(p), cmB(p, 1), f, a);
+// 先处理这些：三类各一种颜色和纹理；「去处理」打开平台自己的评论管理页（删除、屏蔽、回复都由你在平台点）
+const CM_AK = { abuse: { t: '恶评', act: '建议屏蔽或删除', c: '#ff3b4f', c2: '#ff8a9b', tex: 'tiles', ic: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 9l6 6M15 9l-6 6" />', none: '没有恶评' },
+  ad: { t: '广告', act: '建议删除', c: '#7d7aff', c2: '#c4c2ff', tex: 'bands', ic: '<path d="M3 11l14-6v14L3 13zM17 8a4 4 0 0 1 0 8M7 13v5a2 2 0 0 0 4 0v-4" />', none: '没有广告' },
+  urgent: { t: '急需你回', act: '建议尽快回复', c: '#ff9f0a', c2: '#ffd08a', tex: 'liquid', ic: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" />', none: '都回过了' } };
+const CM_MANAGE = { bilibili: 'https://member.bilibili.com/platform/comment/article', douyin: 'https://creator.douyin.com/creator-micro/interactive/comment', channels: 'https://channels.weixin.qq.com/platform/interaction/comment', youtube: 'https://studio.youtube.com/', xhs: 'https://creator.xiaohongshu.com/' };
+const cmAge = (d) => d == null ? '' : d < 1 / 24 ? '刚刚' : d < 1 ? `${Math.max(1, Math.round(d * 24))} 小时前` : `${Math.floor(d)} 天前`;
 const cmR = (v) => `<span class="cm-n" data-roll>${v}</span>`;
 // 环形图：parts=[[值,颜色]]，中间放 center
 function cmRing(parts, size, stroke, center = '') {
@@ -293,6 +300,7 @@ if (typeof window !== 'undefined' && !window.cmBound && typeof addEventListener 
   window.cmBound = 1;
   document.addEventListener('click', (e) => {
     const w = e.target.closest('[data-cmw]'); if (w) { e.preventDefault(); cmShowWord(w.dataset.cmw); return; }
+    if (e.target.closest('[data-cmjump]')) { e.preventDefault(); $('#cm-alert')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (e.target.closest('[data-cmreset]') && cmSide) { e.preventDefault(); $('#cm-said').innerHTML = cmSide; document.querySelectorAll('[data-cmw].on').forEach(x => x.classList.remove('on')); }
   });
   addEventListener('resize', () => { if ((location.hash || '').startsWith('#/comments')) cmLayout(); });
@@ -355,9 +363,12 @@ function cmReveal(el, instant) {
   el.querySelectorAll('[data-roll]').forEach(r => cmRoll(r, instant));
   el.querySelectorAll('canvas.cm-tank').forEach(c => { if (!c._ran) { c._ran = 1; cmTankRun(c, instant); } });
 }
+let cmTickT = null;
 function cmFx(root, instant = false) {
   if (!root || typeof IntersectionObserver === 'undefined') return;
-  const blocks = [...new Set(root.querySelectorAll('.cm-scope, .cm-pt, .panel'))];
+  const tk = root.querySelector('[data-cmtick]'); clearInterval(cmTickT);
+  if (tk && tk.children.length > 1 && !cmRM()) { let i = 0; cmTickT = setInterval(() => { if (!tk.isConnected) return clearInterval(cmTickT); const k = tk.children; k[i].classList.remove('on'); k[i].classList.add('out'); const o = k[i]; setTimeout(() => o.classList.remove('out'), 600); i = (i + 1) % k.length; k[i].classList.add('on'); }, 3600); }
+  const blocks = [...new Set(root.querySelectorAll('.cm-scope, .cm-notice, .cm-pt, .cm-lane, .panel'))];
   if (root.id === 'cm-said') { cmReveal(root, instant); return; }
   cmIO?.disconnect();
   cmIO = new IntersectionObserver((es) => { let k = 0; for (const e of es) { const el = e.target; if (e.isIntersecting) { if (!el.classList.contains('cm-in')) { el.style.setProperty('--rd', (k++ * 70) + 'ms'); cmReveal(el, instant); } el.querySelectorAll('canvas.cm-tank[data-tex=liquid]').forEach(c => { if (c._vis === false) { c._vis = true; cmTankRun(c, true); } }); } else el.querySelectorAll('canvas.cm-tank[data-tex=liquid]').forEach(c => { c._vis = false; }); } }, { rootMargin: '0px 0px -6% 0px', threshold: .08 });
@@ -366,7 +377,7 @@ function cmFx(root, instant = false) {
 if (typeof window !== 'undefined' && !window.cmFxBound && typeof addEventListener === 'function') {
   window.cmFxBound = 1;
   // 跟手光：卡片里鼠标在哪，哪里就亮一点
-  document.addEventListener('pointermove', (e) => { const c = e.target.closest?.('.cm-page .panel, .cm-page .cm-pt'); if (!c) return; const r = c.getBoundingClientRect(); c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px'); }, { passive: true });
+  document.addEventListener('pointermove', (e) => { const c = e.target.closest?.('.cm-page .panel, .cm-page .cm-pt, .cm-page .cm-lane'); if (!c) return; const r = c.getBoundingClientRect(); c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px'); }, { passive: true });
   // 触感：按下回弹 + 手机轻震
   document.addEventListener('pointerdown', (e) => { const t = e.target.closest?.('.cm-page a, .cm-page .cm-pt, .cm-page button'); if (!t) return; t.classList.add('cm-press'); if (e.pointerType === 'touch' && navigator.vibrate) navigator.vibrate(6); }, { passive: true });
   const up = () => document.querySelectorAll('.cm-press').forEach(x => x.classList.remove('cm-press'));
@@ -453,9 +464,26 @@ async function vComments() {
   const hot = cs.filter(c => !['广告引流', '水评表情'].includes(c.tag)).slice().sort((a, b) => b.likes - a.likes || b.replies - a.replies).slice(0, 6);
   const last = `<div class="cm-row cm-r-last"><div class="panel">${cmH('chat', '#ff9f0a', '待你回', `${waiting.length} 条 · 回复请自己去平台点`)}${waiting.length ? waiting.slice(0, 10).map(w => `<div class="cm-wait"><em style="--c:${CM_TAG[w.tag]}">${esc(w.tag)}</em>${cmQuote(w, true)}</div>`).join('') : '<div class="empty" style="height:120px">都回过了</div>'}</div>
     <div class="panel">${cmH('fire', '#ff3b4f', '热门评论', '按点赞，去掉表情和广告')}${hot.map(c => cmQuote(c, true)).join('') || '<div class="empty" style="height:120px">还没有</div>'}</div></div>`;
+  // ⓪ 先处理这些：恶评 / 广告 / 急需回复（排在口碑和平台总览之后、词云之前）+ 顶部通知栏
+  const AL = Object.fromEntries(Object.keys(CM_AK).map(k => [k, cs.filter(c => c.alert?.kind === k).sort((a, b) => (b.likes - a.likes) || ((b.age ?? 0) - (a.age ?? 0)))]));
+  const alN = AL.abuse.length + AL.ad.length + AL.urgent.length, alMax = Math.max(1, ...Object.values(AL).map(x => x.length));
+  const alItem = (c, k) => `<div class="cm-al"><span class="cm-qlg">${logo(c.platform)}<i style="background:${CM_S[c.s]?.[1] || '#ccc'}"></i></span><div class="cm-alb"><p>${esc(c.text.slice(0, 120)) || '<i class="cm-noimg">（图片或表情）</i>'}</p>
+    <small><b style="color:${cmB(c.platform)}">${PN[c.platform]}</b><span>${esc(cmName(D.episodes.find(e => e.id === c.episode)))}</span>${c.likes ? `<span class="cm-like">♥ ${c.likes}</span>` : ''}${c.age != null ? `<span>${cmAge(c.age)}</span>` : ''}</small>
+    <em class="cm-why" style="--c:${CM_AK[k].c}">${esc(c.alert.why)}</em></div>${CM_MANAGE[c.platform] ? `<a class="cm-go" href="${CM_MANAGE[c.platform]}" target="_blank" rel="noopener" title="打开${PN[c.platform]}的评论管理，自己去处理">去处理<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 17 17 7M9 7h8v8"/></svg></a>` : ''}</div>`;
+  const lane = (k) => { const a = CM_AK[k], L = AL[k];
+    return `<div class="cm-lane${L.length ? '' : ' clean'}" style="--c:${a.c};--c2:${a.c2}">${L.length ? cmTex(a.tex, a.c, a.c2, .3 + L.length / alMax * .6, .32) : cmTex('grain', '#30b35a', '#8fe0a8', 1, .22)}
+      <div class="cm-lh"><span class="cm-ic" style="--c:${L.length ? a.c : '#30b35a'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${L.length ? a.ic : '<path d="M20 6 9 17l-5-5" />'}</svg></span><div><b>${a.t}</b><small>${L.length ? a.act : a.none}</small></div><span class="cm-lc">${cmR(L.length)}</span></div>
+      <div class="cm-ll">${L.length ? L.slice(0, 5).map(c => alItem(c, k)).join('') + (L.length > 5 ? `<div class="cm-more">还有 ${L.length - 5} 条</div>` : '') : `<div class="cm-clean"><span>✓</span>${k === 'urgent' ? '没有拖着没回的评论' : '评论区很干净'}</div>`}</div></div>`; };
+  const alertBlock = `<div class="sec" id="cm-alert"><h2>先处理这些</h2><span class="note">只提醒，不替你删、不替你回；点「去处理」到平台自己操作</span></div><div class="cm-lanes">${['abuse', 'ad', 'urgent'].map(lane).join('')}</div>`;
+  const tick = [...AL.urgent, ...AL.abuse, ...AL.ad].slice(0, 6);
+  const notice = alN ? `<div class="cm-notice${AL.abuse.length || AL.ad.length ? ' hot' : ''}"><span class="cm-bell"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${CM_AK.urgent.ic}</svg></span>
+    <b>${[AL.urgent.length ? `${AL.urgent.length} 条急需你回` : '', AL.abuse.length ? `${AL.abuse.length} 条恶评` : '', AL.ad.length ? `${AL.ad.length} 条广告` : ''].filter(Boolean).join(' · ')}</b>
+    <div class="cm-tick" data-cmtick>${tick.map((c, i) => `<div class="${i ? '' : 'on'}">${logo(c.platform)}<span style="color:${CM_AK[c.alert.kind].c}">${CM_AK[c.alert.kind].t}</span>${esc(c.text.slice(0, 48)) || '（图片或表情）'}</div>`).join('')}</div>
+    <a href="#" data-cmjump>去看看<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></a></div>` : '';
+
   const fxKey = scope + '|' + D.collectedAt, replay = cmFxSeen !== fxKey; cmFxSeen = fxKey;
   after = () => { cmLayout(); cmFx(document.querySelector('.cm-page'), !replay); }; cmSide = null;
-  return `<div class="cm-page${replay ? '' : ' cm-static'}">${head}${hero}${strip}${words}${three}${audience}${charts}${inf}${last}</div>`;
+  return `<div class="cm-page${replay ? '' : ' cm-static'}">${head}${notice}${hero}${strip}${alertBlock}${words}${three}${audience}${charts}${inf}${last}</div>`;
 }
 
 function vArchive() {

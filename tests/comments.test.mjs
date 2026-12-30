@@ -17,6 +17,17 @@ test('规则分类', () => {
   assert.equal(K.ruleTag('卡在第二步，打开麦田的网址是哪个'), '求资料');
   assert.equal(K.ruleTag('如果让bot当外语客服，需要单独训练吗？'), '提问');
   assert.equal(K.ruleTag('666'), '水评表情');
+  const N = Date.UTC(2026, 11, 30, 4);
+  assert.equal(K.ruleAlert({ tag: '广告引流', text: '加v领资料' }).kind, 'ad');
+  assert.equal(K.ruleAlert({ tag: '负面', text: '博主就是个骗子' }).kind, 'abuse');
+  assert.equal(K.ruleAlert({ tag: '负面', text: '功能全砍了，还出个啥' }).kind, 'urgent');
+  assert.equal(K.ruleAlert({ tag: '负面', text: '功能全砍了', answered: true }), null);
+  assert.equal(K.ruleAlert({ tag: '提问', text: '怎么进群', created_ts: N - 3 * 86400e3 }, N).why, '已经等了 3 天');
+  assert.equal(K.ruleAlert({ tag: '提问', text: '怎么进群', created_ts: N - 3600e3 }, N), null);
+  assert.equal(K.pickAlert({ tag: '提问', text: 'x', answered: true }, { kind: 'urgent', why: 'y' }), null);
+  assert.equal(K.pickAlert({ tag: '夸奖', text: '好' }, { kind: 'abuse', why: '阴阳怪气' }).kind, 'abuse');
+  assert.equal(Math.round(K.ageDays({ time_text: '4天前' }, N)), 4);
+  assert.equal(Math.floor(K.ageDays({ time_text: '12-12' }, N)), 18);
   assert.equal(K.ruleTag('[笑哭R][笑哭R]'), '水评表情');
   assert.equal(K.ruleTag('要用的功能全砍了，还出个啥'), '负面');
   assert.equal(K.ruleTag('免费试用 https://example.com'), '广告引流');
