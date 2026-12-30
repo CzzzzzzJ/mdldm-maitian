@@ -40,6 +40,8 @@ test('链接解析', () => {
   assert.equal(K.xhsNoteId('https://example.com'), null);
   assert.equal(K.awemeId('https://www.douyin.com/video/7724615729240116531'), '7724615729240116531');
   assert.equal(K.awemeId('https://www.douyin.com/user/self'), null);
+  assert.equal(K.channelsKey({ desc: '12 月我在杭州、深圳各办了一场线下分享会，都坐满了。\n第二行' }), '12月我在杭州、深圳各办了一场线下分享会，都坐满');
+  assert.equal(K.channelsKey({}), '');
 });
 
 test('关键词：一条评论一个词只算一次，广告和链接不算', () => {

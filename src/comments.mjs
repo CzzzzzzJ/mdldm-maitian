@@ -1,9 +1,11 @@
 // 评论监控与分析：读各平台评论 → 存本机 → 关键词统计 + 分类 + （可选）AI 跨平台分析
 // 只读：不回复、不删、不点赞。小红书只读已渲染的页面（从自己主页点进笔记），B站在登录态下调公开的评论接口，
-// 抖音、视频号读创作者后台「评论管理」页面上已经渲染出来的评论（只点「选择作品」和「查看回复」，不碰点赞/删除/回复）。
+// 抖音、视频号读创作者后台「评论管理」页面上已经渲染出来的评论（抖音只点「选择作品」和「查看回复」，视频号只点左侧作品和「展开回复」，不碰点赞/删除/回复）。
 // 配置（config.json，可选）：
-//   "comments": { "enabled": true, "platforms": ["xhs","bilibili","douyin"], "days": 30, "ai": true, "aiCommand": "claude", "model": "sonnet", "notify": false }
+//   "comments": { "enabled": true, "platforms": ["xhs","bilibili","douyin","channels"], "days": 30, "ai": true, "aiCommand": "claude", "model": "sonnet", "notify": false }
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import os from 'node:os';
 import { db, episodes, getTasks, getMeta, setMeta, NAMES } from './db.mjs';
 import { config } from './feishu.mjs';
@@ -18,7 +20,7 @@ CREATE TABLE IF NOT EXISTS comment_analysis (scope TEXT PRIMARY KEY, n INTEGER, 
 `);
 if (!db.prepare('PRAGMA table_info(comments)').all().some(c => c.name === 'sentiment')) db.exec('ALTER TABLE comments ADD COLUMN sentiment TEXT');
 
-export const COMMENT_PLATFORMS = ['xhs', 'bilibili', 'douyin'];
+export const COMMENT_PLATFORMS = ['xhs', 'bilibili', 'douyin', 'channels'];
 export const TAGS = ['提问', '求资料', '想买', '建议反馈', '夸奖', '玩梗互动', '水评表情', '负面', '广告引流', '其他'];
 export const NEED_REPLY = ['提问', '求资料', '想买', '建议反馈', '负面'];
 const C = () => ({ platforms: COMMENT_PLATFORMS, days: 30, ai: true, aiCommand: 'claude', model: 'sonnet', ...(config.comments || {}) });
@@ -189,7 +191,85 @@ async function collectDouyin(list, drv, log) {
   }, { wait: 9000 });
 }
 
-const COLLECT = { xhs: collectXhs, bilibili: collectBili, douyin: collectDouyin };
+// ---------- 视频号：评论管理页（wujie 子应用，内容在 shadowRoot 里） ----------
+// 作品没有公开链接，按发布文案开头匹配左侧作品列表（和流量采集同一套口径）
+export const channelsKey = (p) => String((p && (p.body || p.desc || p.shortTitle || p.title)) || '').split('\n')[0].replace(/\s+/g, '').slice(0, 24);
+const CH_PICK = `(async (key) => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const R = () => { const w = document.querySelector('wujie-app'); return w && w.shadowRoot; };
+  const norm = s => String(s || '').replace(/\\s+/g, '');
+  for (let i = 0; i < 20; i++) {
+    const r = R(); if (!r) { await sleep(1500); continue; }
+    const feeds = [...r.querySelectorAll('.comment-feed-wrap')];
+    const f = feeds.find(e => norm((e.querySelector('.feed-title') || {}).innerText).startsWith(key));
+    if (f) {
+      const count = Number(((f.querySelector('.feed-comment-total') || {}).innerText || '').replace(/\\D/g, '')) || 0;
+      if (!count) return { count: 0 };
+      f.scrollIntoView({ block: 'center' }); f.click();
+      for (let j = 0; j < 20; j++) {
+        await sleep(800);
+        const tip = (r.querySelector('.feed-comment__wrp .comment-count__tips') || {}).innerText || '';
+        if (f.classList.contains('active-feed') && /\\d/.test(tip) && r.querySelector('.feed-comment__wrp .comment-item')) return { count, tip };
+      }
+      return { count, tip: '' };
+    }
+    const sc = feeds.length && feeds[feeds.length - 1].closest('.scroll-list__wrp');
+    if (!sc) { await sleep(1500); continue; }
+    feeds[feeds.length - 1].scrollIntoView({ block: 'end' }); sc.scrollTop += 1500;
+    await sleep(1800 + Math.random() * 1200);
+  }
+  return { error: '评论管理的作品列表里没找到这条作品' };
+})`;
+const CH_READ = `(async (maxRounds) => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const r = document.querySelector('wujie-app').shadowRoot, w = r.querySelector('.feed-comment__wrp');
+  const vueOf = e => { for (let i = 0; i < 3 && e; i++, e = e.parentElement) if (e.__vue__) return e.__vue__; return null; };
+  const list = w.querySelector('.scroll-list'), lv = vueOf(list);
+  let last = -1, same = 0;
+  for (let i = 0; i < maxRounds; i++) {
+    // 只点「展开/查看更多回复」这类文字，不碰点赞、回复、删除、更多菜单
+    const more = [...w.querySelectorAll('span,div,a')].filter(e => !e.children.length && !e.closest('.comment-actions') && /^(展开|查看).{0,8}回复|^展开更多/.test((e.innerText || '').trim()));
+    for (const b of more.slice(0, 3)) { b.scrollIntoView({ block: 'center' }); b.click(); await sleep(1500 + Math.random() * 1200); }
+    const n = w.querySelectorAll('.comment-item').length;
+    if (lv && lv.noMore && !more.length) break;
+    if (n === last && !more.length) { if (++same >= 2) break; } else same = 0;
+    last = n;
+    const items = w.querySelectorAll('.comment-item'); if (!items.length) break;
+    items[items.length - 1].scrollIntoView({ block: 'end' });
+    let sc = list.parentElement; while (sc && sc.scrollHeight <= sc.clientHeight + 2) sc = sc.parentElement; if (sc) sc.scrollTop += 1200;
+    await sleep(1800 + Math.random() * 1500);
+  }
+  const els = [...w.querySelectorAll('.comment-item')], authors = new Set(), seen = new Map();
+  const add = (d, parentId) => { if (!d || !d.commentId || seen.has(d.commentId)) return; const ts = Number(d.commentCreatetime) ? Number(d.commentCreatetime) * 1000 : null;
+    seen.set(d.commentId, { id: d.commentId, parentId: parentId || d.replyCommentId || null, user: d.commentNickname || '', userId: d.username || '', text: d.commentContent || '',
+      ts, time: ts ? new Date(ts).toISOString().slice(0, 10) : '', likes: Number(d.commentLikeCount) || 0, replies: (d.levelTwoComment || []).length, hasPicture: false });
+    for (const c of d.levelTwoComment || []) add(c, d.commentId); };
+  for (const e of els) { const v = vueOf(e), d = v && v.dataSource; if (!d) continue;
+    const row = e.querySelector('.comment-row'); if (row && row.querySelector('.comment-author-bandage') && d.username) authors.add(d.username);
+    const top = e.parentElement.closest('.comment-item'); add(d, top ? ((vueOf(top) || {}).dataSource || {}).commentId : null); }
+  const items = [...seen.values()].map(c => ({ ...c, isAuthor: authors.has(c.userId) }));
+  const tip = ((w.querySelector('.comment-count__tips') || {}).innerText || '').replace(/\\D/g, '');
+  return { total: tip, ended: !!(lv && lv.noMore) || items.length >= Number(tip || 0), items };
+})`;
+async function collectChannels(list, drv, log) {
+  await drv.withTab('https://channels.weixin.qq.com/platform/interaction/comment', async (tab) => {
+    const href = await drv.evaluate(tab, 'location.href').catch(() => '');
+    if (/login/.test(href)) { setMeta('login:channels', 'out'); log('视频号：登录掉线，扫码后再采'); return; }
+    for (const { ep, key } of list) {
+      const pick = await drv.evaluate(tab, `(${CH_PICK})(${JSON.stringify(key)})`, 90000).catch(e => ({ error: e.message }));
+      if (pick.error) { log(`视频号 ${ep.id}：${pick.error}`); await jitter(2000, 3500); continue; }
+      if (!pick.count) { saveRun(ep.id, 'channels', 0, 0, true); log(`视频号 ${ep.id}：0 条`); await jitter(1000, 2000); continue; }
+      await jitter(2500, 4000);
+      const r = await drv.evaluate(tab, `(${CH_READ})(12)`, 180000).catch(e => ({ error: e.message }));
+      if (r.error) { log(`视频号 ${ep.id}：读取出错 ${String(r.error).slice(0, 120)}`); continue; }
+      saveComments('channels', ep.id, r.items); saveRun(ep.id, 'channels', r.total || pick.count, r.items.length, r.ended);
+      log(`视频号 ${ep.id}：共 ${r.total || pick.count} 条，读到 ${r.items.length}${r.ended ? '' : '（没读到底）'}`);
+      await jitter(3000, 5000);
+    }
+  }, { wait: 10000 });
+}
+
+const COLLECT = { xhs: collectXhs, bilibili: collectBili, douyin: collectDouyin, channels: collectChannels };
 
 // 最近 N 天的期数里，各平台有作品链接的 → 读评论
 export async function collectComments({ id = null, only = null, log = console.log } = {}) {
@@ -198,7 +278,10 @@ export async function collectComments({ id = null, only = null, log = console.lo
   const c = C(), since = Date.now() - c.days * 86400e3;
   const eps = episodes().filter(e => id ? e.id === id : Date.parse(e.created_at) > since);
   for (const p of (only || c.platforms).filter(p => COLLECT[p])) {
-    const list = eps.map(ep => ({ ep, url: (getTasks(ep.id).find(t => t.platform === p) || {}).url })).filter(x => x.url);
+    const list = p === 'channels'
+      ? eps.map(ep => ({ ep, t: getTasks(ep.id).find(t => t.platform === p) })).filter(x => x.t && (x.t.state === 'published' || x.t.url || (x.t.state === 'scheduled' && Date.parse(x.ep.schedule) < Date.now())))
+        .map(({ ep }) => { try { return { ep, key: channelsKey(JSON.parse(fs.readFileSync(path.join(ep.dir, 'publish.json'), 'utf8')).platforms.channels) }; } catch { return { ep, key: '' }; } }).filter(x => x.key)
+      : eps.map(ep => ({ ep, url: (getTasks(ep.id).find(t => t.platform === p) || {}).url })).filter(x => x.url);
     if (!list.length) continue;
     await COLLECT[p](list, drv, log).catch(e => log(`${NAMES[p]}采集出错：${e.message}`));
   }
