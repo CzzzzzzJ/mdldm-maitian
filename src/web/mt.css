@@ -162,6 +162,15 @@ td a:not(.lg){color:var(--accent)}
 .pc .ft>div{min-width:0}.pc .ft>div>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cellbar{display:block;height:3px;border-radius:9px;background:var(--bg);margin-top:5px;overflow:hidden}.cellbar i{display:block;height:100%;background:var(--accent);border-radius:9px}
 .chartbox{height:260px;position:relative}
+.ep-pt{cursor:pointer}
+.ep-pt .ep-guide{stroke:rgba(0,113,227,.28);stroke-width:1;stroke-dasharray:3 3;opacity:0;transition:opacity .15s}
+.ep-pt .ep-dot{fill:var(--accent);stroke:#fff;stroke-width:1.8;transition:r .15s,stroke-width .15s}
+.ep-pt .ep-cdot{fill:#f59e0b;stroke:#fff;stroke-width:1.8;transition:r .15s,stroke-width .15s}
+.ep-pt .ep-halo{fill:rgba(0,113,227,.16);pointer-events:none}
+.ep-pt:hover .ep-guide{opacity:1}
+.ep-pt:hover .ep-dot,.ep-pt:hover .ep-cdot{r:5.2;stroke-width:2.2}
+.ep-tleg{margin:0 0 6px;gap:6px 20px}
+.ep-tleg small{color:var(--t3);margin-left:4px}
 .wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:20px}
 .poster{padding:0;overflow:hidden;display:block;transition:transform .3s,box-shadow .3s}.poster:hover{transform:translateY(-4px);box-shadow:var(--shadow-h)}
 .poster .im{aspect-ratio:4/3;background:var(--bg) center/cover}.poster .tx{padding:14px 16px 16px}.poster .ep{font-size:12px;color:var(--t3)}.poster .ep small{margin-left:6px}
@@ -175,6 +184,20 @@ summary .lg{--s:24px}summary b{width:70px;font-weight:600;flex:none}summary span
 .mono{font:12px/1.7 ui-monospace,"SF Mono",Menlo,monospace;color:var(--t2);white-space:pre-wrap;word-break:break-all;max-height:340px;overflow:auto}
 .kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;font-size:13.5px}.kv dt{color:var(--t3)}.kv dd{margin:0}
 .ephero{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:28px;padding:24px;align-items:center}.ephero img{width:100%;border-radius:14px;box-shadow:0 20px 40px -18px rgba(0,0,0,.35),0 0 0 1px rgba(0,0,0,.05)}
+/* 作品档案详情页：首行左大屏英雄卡 + 右播放走势图 */
+.ep-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 2px 12px}
+.ep-top .back{margin:0}
+.ep-r1{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--gap);align-items:stretch}
+.ep-r1 .hero,.ep-r1 .ep-chart{height:490px}
+.ep-chart .chartbox{flex:1;height:auto;min-height:0}
+.ep-cleg{display:flex;flex-wrap:wrap;gap:6px 14px;margin:-4px 0 8px;font-size:12px;color:var(--t2);flex:none}
+.ep-cleg span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.ep-cleg .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.ep-cleg b{color:var(--t1);font-weight:600}
+.ep-meta{margin-top:var(--gap);padding:13px 20px}
+.ep-kv{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:baseline}
+.ep-kv>div{display:inline-flex;align-items:baseline;gap:8px;min-width:0}
+@media (max-width:1100px){.ep-r1{grid-template-columns:minmax(0,1fr)}.ep-r1 .hero,.ep-r1 .ep-chart{height:auto}.ep-chart .chartbox{height:240px;flex:none}}
 .prow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}
 .prow.pl-row{flex-wrap:wrap}
 .pl-name{flex:1 1 170px;min-width:0;overflow-wrap:anywhere}

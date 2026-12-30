@@ -75,6 +75,70 @@ function drawLines(el, series) {
   s += `<text x="${L}" y="${h - 5}">${f(x0)}</text><text x="${w - R}" y="${h - 5}" text-anchor="end">${f(x1)}</text>`;
   el.innerHTML = s + '</svg>';
 }
+// 每期全平台播放 + 累计播放双轴走势（按发布顺序从早到晚）：items = [{ label, y, cum, href, tip }]
+function drawEpTrend(el, items) {
+  const w = el.clientWidth, h = el.clientHeight; if (w < 60 || h < 60 || !items.length) return;
+  const hasCum = items.some(r => r.cum != null);
+  const L = 56, R = hasCum ? 58 : 24, T = 26, B = 24, n = items.length, pw = w - L - R, ph = h - T - B;
+  if (pw < 20 || ph < 20) return;
+  const vals = items.map(r => r.y || 0), maxV = Math.max(...vals, 1), top = niceMax(maxV);
+  const cums = hasCum ? items.map(r => r.cum || 0) : [];
+  const cTop = hasCum ? niceMax(Math.max(...cums, 1)) : 1;
+  const avg = vals.reduce((a, b) => a + b, 0) / n;
+  const X = (i) => n === 1 ? L + pw / 2 : L + i / (n - 1) * pw;
+  const Y = (v) => T + ph - (v / top) * ph;
+  const YC = (v) => T + ph - (v / cTop) * ph;
+  const yFmt = (v) => v >= 10000 ? +(v / 10000).toFixed(1) + '万' : fmt(v);
+  const gid = 'eg' + Math.random().toString(36).slice(2, 7);
+  let maxI = 0; for (let i = 1; i < n; i++) if (vals[i] >= vals[maxI]) maxI = i;
+  let s = `<svg width="${w}" height="${h}" role="img" aria-label="每期全平台播放与累计播放走势图"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0071e3" stop-opacity=".20"/><stop offset="1" stop-color="#0071e3" stop-opacity=".01"/></linearGradient></defs>`;
+  for (const r of [0, 0.5, 1]) {
+    const yy = Y(top * r);
+    s += `<line x1="${L}" x2="${w - R}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="rgba(0,0,0,.07)"/>`;
+    s += `<text x="${L - 8}" y="${(yy + 4).toFixed(1)}" text-anchor="end">${yFmt(top * r)}</text>`;
+    if (hasCum) s += `<text x="${w - R + 8}" y="${(yy + 4).toFixed(1)}" text-anchor="start" style="fill:var(--warn)">${yFmt(cTop * r)}</text>`;
+  }
+  if (n >= 2) {
+    const pts = items.map((r, i) => `${X(i).toFixed(1)},${Y(r.y || 0).toFixed(1)}`);
+    s += `<path d="M${X(0).toFixed(1)},${(T + ph).toFixed(1)} L${pts.join(' L')} L${X(n - 1).toFixed(1)},${(T + ph).toFixed(1)} Z" fill="url(#${gid})"/>`;
+    if (avg > 0) {
+      const ay = Y(avg), ly = ay - T < 18 ? ay + 13 : ay - 5;
+      s += `<line x1="${L}" x2="${w - R}" y1="${ay.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="rgba(0,113,227,.32)" stroke-dasharray="4 4"/>`;
+      s += `<text x="${L + 6}" y="${ly.toFixed(1)}" style="fill:var(--accent);font-weight:500;paint-order:stroke;stroke:#fff;stroke-width:3px">均值 ${yFmt(avg)}</text>`;
+    }
+    s += `<polyline points="${pts.join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (hasCum) {
+      const cpts = items.map((r, i) => `${X(i).toFixed(1)},${YC(r.cum || 0).toFixed(1)}`);
+      s += `<polyline points="${cpts.join(' ')}" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    }
+  }
+  const step = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(pw / 64))));
+  items.forEach((r, i) => {
+    const cx = X(i), cy = Y(r.y || 0), ccy = hasCum ? YC(r.cum || 0) : null, hi = i === maxI || i === n - 1;
+    const x0 = i === 0 ? L : (X(i - 1) + cx) / 2, x1 = i === n - 1 ? w - R : (cx + X(i + 1)) / 2;
+    if (i === 0 || i === n - 1 || (i % step === 0 && X(n - 1) - cx > 46)) {
+      const anc = n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle';
+      s += `<text x="${cx.toFixed(1)}" y="${h - 6}" text-anchor="${anc}">${esc(r.label)}</text>`;
+    }
+    s += `<a class="ep-pt${hi ? ' hi' : ''}" href="${esc(r.href)}" data-tip="${esc(r.tip)}"><line class="ep-guide" x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${T}" y2="${(T + ph).toFixed(1)}"/>${hi ? `<circle class="ep-halo" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="7"/>` : ''}<circle class="ep-dot" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${hi ? 4.2 : 3}"/>${hasCum ? `<circle class="ep-cdot" cx="${cx.toFixed(1)}" cy="${ccy.toFixed(1)}" r="${i === n - 1 ? 4.2 : 2.8}"/>` : ''}<rect x="${x0.toFixed(1)}" y="${T}" width="${Math.max(4, x1 - x0).toFixed(1)}" height="${ph}" fill="transparent"/></a>`;
+  });
+  const labAt = (cx, y, txt, color, ancOverride) => {
+    const cy = Math.max(T + 10, Math.min(T + ph - 6, y));
+    const anc = ancOverride || (cx < L + 48 ? 'start' : cx > w - R - 48 ? 'end' : 'middle');
+    return `<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="${anc}" style="fill:${color};font-weight:600;paint-order:stroke;stroke:#fff;stroke-width:3px">${txt}</text>`;
+  };
+  const pkX = X(maxI), pkY = Y(vals[maxI]) - 9;
+  s += labAt(pkX, pkY, fmt(vals[maxI]), 'var(--accent)');
+  if (hasCum) {
+    const endX = X(n - 1);
+    let endY = YC(cums[n - 1]) - 9;
+    if (Math.abs(endX - pkX) < 76 && Math.abs(endY - pkY) < 16) endY = YC(cums[n - 1]) + 15;
+    s += labAt(endX, endY, yFmt(cums[n - 1]), 'var(--warn)', n === 1 ? 'middle' : 'end');
+  } else if (n >= 2 && maxI !== n - 1 && Math.abs(X(n - 1) - pkX) > 56) {
+    s += labAt(X(n - 1), Y(vals[n - 1]) - 9, fmt(vals[n - 1]), 'var(--t1)');
+  }
+  el.innerHTML = s + '</svg>';
+}
 (() => {
   const tip = document.createElement('div'); tip.id = 'tip'; document.addEventListener('DOMContentLoaded', () => document.body.append(tip));
   document.addEventListener('mousemove', (e) => { const t = e.target.closest && e.target.closest('[data-tip]'); if (!t) { tip.style.display = 'none'; return; } tip.textContent = t.dataset.tip; tip.style.display = 'block'; tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 14) + 'px'; tip.style.top = Math.max(8, e.clientY - 34) + 'px'; });
