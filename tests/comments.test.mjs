@@ -42,6 +42,12 @@ test('链接解析', () => {
   assert.equal(K.awemeId('https://www.douyin.com/user/self'), null);
   assert.equal(K.channelsKey({ desc: '12 月我在杭州、深圳各办了一场线下分享会，都坐满了。\n第二行' }), '12月我在杭州、深圳各办了一场线下分享会，都坐满');
   assert.equal(K.channelsKey({}), '');
+  assert.equal(K.ytId('https://youtu.be/q4WetosPCt4'), 'q4WetosPCt4');
+  assert.equal(K.ytId('https://youtube.com/shorts/rYVB_grwhO0'), 'rYVB_grwhO0');
+  assert.equal(K.ytId('https://www.youtube.com/watch?v=ctLP0vasq_o&t=3'), 'ctLP0vasq_o');
+  assert.equal(K.ytAgo('4周前', 1e12), 1e12 - 4 * 604800e3);
+  assert.equal(K.ytAgo('3 days ago (edited)', 1e12), 1e12 - 3 * 86400e3);
+  assert.equal(K.ytAgo('刚刚'), null);
 });
 
 test('关键词：一条评论一个词只算一次，广告和链接不算', () => {

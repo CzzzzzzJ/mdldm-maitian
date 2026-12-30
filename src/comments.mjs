@@ -1,8 +1,9 @@
 // 评论监控与分析：读各平台评论 → 存本机 → 关键词统计 + 分类 + （可选）AI 跨平台分析
 // 只读：不回复、不删、不点赞。小红书只读已渲染的页面（从自己主页点进笔记），B站在登录态下调公开的评论接口，
 // 抖音、视频号读创作者后台「评论管理」页面上已经渲染出来的评论（抖音只点「选择作品」和「查看回复」，视频号只点左侧作品和「展开回复」，不碰点赞/删除/回复）。
+// YouTube 读公开视频页上已渲染的评论（只滚动、点「N 条回复」展开，进页面先暂停静音）。
 // 配置（config.json，可选）：
-//   "comments": { "enabled": true, "platforms": ["xhs","bilibili","douyin","channels"], "days": 30, "ai": true, "aiCommand": "claude", "model": "sonnet", "notify": false }
+//   "comments": { "enabled": true, "platforms": ["xhs","bilibili","douyin","channels","youtube"], "days": 30, "ai": true, "aiCommand": "claude", "model": "sonnet", "notify": false }
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +21,7 @@ CREATE TABLE IF NOT EXISTS comment_analysis (scope TEXT PRIMARY KEY, n INTEGER, 
 `);
 if (!db.prepare('PRAGMA table_info(comments)').all().some(c => c.name === 'sentiment')) db.exec('ALTER TABLE comments ADD COLUMN sentiment TEXT');
 
-export const COMMENT_PLATFORMS = ['xhs', 'bilibili', 'douyin', 'channels'];
+export const COMMENT_PLATFORMS = ['xhs', 'bilibili', 'douyin', 'channels', 'youtube'];
 export const TAGS = ['提问', '求资料', '想买', '建议反馈', '夸奖', '玩梗互动', '水评表情', '负面', '广告引流', '其他'];
 export const NEED_REPLY = ['提问', '求资料', '想买', '建议反馈', '负面'];
 const C = () => ({ platforms: COMMENT_PLATFORMS, days: 30, ai: true, aiCommand: 'claude', model: 'sonnet', ...(config.comments || {}) });
@@ -269,7 +270,66 @@ async function collectChannels(list, drv, log) {
   }, { wait: 10000 });
 }
 
-const COLLECT = { xhs: collectXhs, bilibili: collectBili, douyin: collectDouyin, channels: collectChannels };
+// ---------- YouTube：公开视频页（Studio 评论页默认只列「未回复」，所以读公开页） ----------
+export const ytId = (url) => (String(url || '').match(/(?:youtu\.be\/|shorts\/|[?&]v=)([\w-]{11})/) || [])[1] || null;
+// 「4周前」「3 days ago」→ 大约的时间戳（YouTube 只给相对时间）
+export function ytAgo(t, nowMs = Date.now()) {
+  const s = String(t || '').replace(/[（(].*?[)）]/g, '').trim();
+  const m = s.match(/(\d+)\s*(秒|分钟|小时|天|周|个月|月|年|second|minute|hour|day|week|month|year)/i); if (!m) return null;
+  const u = { 秒: 1, second: 1, 分钟: 60, minute: 60, 小时: 3600, hour: 3600, 天: 86400, day: 86400, 周: 604800, week: 604800, 个月: 2592000, 月: 2592000, month: 2592000, 年: 31536000, year: 31536000 }[m[2].toLowerCase()];
+  return nowMs - Number(m[1]) * u * 1000;
+}
+const YT_READ = `(async (maxRounds) => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const quiet = () => { const v = document.querySelector('video'); if (v) { v.muted = true; v.pause(); } };
+  quiet();
+  for (let i = 0; i < 12 && !document.querySelector('ytd-comments ytd-comments-header-renderer'); i++) { window.scrollBy(0, 700); await sleep(2500); quiet(); }
+  const header = document.querySelector('ytd-comments ytd-comments-header-renderer');
+  if (!header) return { total: '', ended: false, items: [], error: '评论区没加载出来（可能关了评论）' };
+  let total = '';
+  for (let i = 0; i < 6 && !total; i++) { total = ((header.innerText || '').match(/([\\d,]+)\\s*(?:条评论|comments?)/i) || [])[1] || ''; if (!total) await sleep(1500); }
+  total = total.replace(/,/g, '');
+  let last = -1, same = 0;
+  for (let i = 0; i < maxRounds; i++) {
+    quiet();
+    // 只点「N 条回复」展开，不碰点赞、回复、菜单
+    const more = [...document.querySelectorAll('ytd-comments ytd-comment-replies-renderer #more-replies button, ytd-comments ytd-continuation-item-renderer button')].filter(b => b.offsetParent && /回复|repl|更多|more/i.test(b.innerText));
+    for (const b of more.slice(0, 3)) { b.scrollIntoView({ block: 'center' }); b.click(); await sleep(1500 + Math.random() * 1200); }
+    const n = document.querySelectorAll('ytd-comments ytd-comment-view-model').length;
+    if (total && n >= Number(total) && !more.length) break;
+    if (n === last && !more.length) { if (++same >= 2) break; } else same = 0;
+    last = n;
+    window.scrollBy(0, 1400); await sleep(1800 + Math.random() * 1500);
+  }
+  const txt = (el, s) => { const e = el.querySelector(s); return e ? (e.innerText || '').trim() : ''; };
+  const items = [];
+  for (const vm of document.querySelectorAll('ytd-comments ytd-comment-view-model')) {
+    const d = vm.data || (vm.polymerController || {}).data || {}; if (!d.commentId) continue;
+    const thread = vm.closest('ytd-comment-thread-renderer'), isReply = !!vm.closest('#replies');
+    const top = isReply && thread && thread.querySelector(':scope > #comment ytd-comment-view-model, ytd-comment-view-model');
+    const pd = top && (top.data || (top.polymerController || {}).data || {});
+    const badge = vm.querySelector('#author-comment-badge');
+    const rep = thread && !isReply ? (txt(thread, 'ytd-comment-replies-renderer #more-replies').match(/\\d+/) || [0])[0] : 0;
+    items.push({ id: d.commentId, parentId: isReply && pd && pd.commentId !== d.commentId ? pd.commentId : null,
+      user: txt(vm, '#author-text') || (badge ? (badge.innerText || '').trim() : ''), isAuthor: !!(badge && badge.querySelector('*') && (badge.innerText || '').trim()),
+      text: txt(vm, '#content-text'), timeText: txt(vm, '#published-time-text'), likes: Number(txt(vm, '#vote-count-middle').replace(/[^\\d]/g, '')) || 0, replies: Number(rep) || 0 });
+  }
+  return { total, ended: !total || items.length >= Number(total), items };
+})`;
+async function collectYoutube(list, drv, log) {
+  for (const { ep, url } of list) {
+    const vid = ytId(url); if (!vid) { log(`YouTube ${ep.id}：链接里没有视频编号，跳过`); continue; }
+    const r = await drv.withTab(`https://www.youtube.com/watch?v=${vid}`, (tab) => drv.evaluate(tab, `(${YT_READ})(12)`, 180000), { wait: 8000 }).catch(e => ({ error: e.message }));
+    if (r.error && !(r.items || []).length) { log(`YouTube ${ep.id}：${String(r.error).slice(0, 120)}`); await jitter(2000, 3500); continue; }
+    const t = Date.now();
+    const items = r.items.map(c => { const ts = ytAgo(c.timeText, t); return { ...c, ts, time: ts ? new Date(ts).toISOString().slice(0, 10) : c.timeText }; });
+    saveComments('youtube', ep.id, items); saveRun(ep.id, 'youtube', r.total || items.length, items.length, r.ended);
+    log(`YouTube ${ep.id}：共 ${r.total || 0} 条，读到 ${items.length}${r.ended ? '' : '（没读到底）'}`);
+    await jitter(3000, 5000);
+  }
+}
+
+const COLLECT = { xhs: collectXhs, bilibili: collectBili, douyin: collectDouyin, channels: collectChannels, youtube: collectYoutube };
 
 // 最近 N 天的期数里，各平台有作品链接的 → 读评论
 export async function collectComments({ id = null, only = null, log = console.log } = {}) {
