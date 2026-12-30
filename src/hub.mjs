@@ -692,6 +692,11 @@ try {
     if (!args.includes('--no-ai')) await K.analyzeComments({ force: args.includes('--force') });
     const t = K.commentsDigest(); console.log(t || '还没有评论'); if (args.includes('--notify') && t) await notify(t);
   }
+  else if (cmd === 'comment-open') {   // hub comment-open <平台:评论编号> [--reply]：在专用 Chrome 打开后台评论管理并定位这条评论（只打开，不填字、不发送）
+    const { openComment } = await import('./comment-open.mjs');
+    const r = await openComment(args[1], { reply: args.includes('--reply') });
+    if (r.error) process.exitCode = 1;
+  }
   else if (cmd === 'daemon') await daemon();
   else if (cmd === 'web') { const { startWeb } = await import('./web.mjs'); startWeb(); await new Promise(() => {}); }
   else if (cmd === 'status') {
