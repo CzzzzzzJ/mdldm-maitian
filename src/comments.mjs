@@ -373,6 +373,37 @@ export function ruleSentiment(text, tag = ruleTag(text)) {
   return 'neu';
 }
 
+// ---------- 先处理这些：恶评 / 广告 / 急需回复（只提醒，删除、屏蔽、回复都由人去平台点） ----------
+const ABUSE = /傻[逼比b屄]|煞笔|\bsb\b|nmsl|你妈|尼玛的|去死|滚(开|蛋|吧)|智障|脑残|弱智|废物|骗子|狗东西|恶心人|垃圾博主|收智商税|骗钱|贱/i;
+export const ALERT_KINDS = ['abuse', 'ad', 'urgent'];
+// 评论发了几天：有时间戳用时间戳，小红书只有「4天前」「12-12」这类文字
+export function ageDays(r, nowMs = Date.now()) {
+  if (r.created_ts) return Math.max(0, (nowMs - r.created_ts) / 86400e3);
+  const t = String(r.time_text || '');
+  const m = t.match(/(\d+)\s*(分钟|小时|天|周)前/); if (m) return Number(m[1]) * { 分钟: 1 / 1440, 小时: 1 / 24, 天: 1, 周: 7 }[m[2]];
+  if (/刚刚|今天/.test(t)) return 0; if (/昨天/.test(t)) return 1;
+  const d = t.match(/^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})/); if (d) { const y = d[1] ? +d[1] : new Date(nowMs).getFullYear(); let ts = Date.UTC(y, d[2] - 1, d[3]) - 8 * 3600e3; if (!d[1] && ts > nowMs) ts = Date.UTC(y - 1, d[2] - 1, d[3]) - 8 * 3600e3; return Math.max(0, (nowMs - ts) / 86400e3); }
+  return null;
+}
+export function ruleAlert(r, nowMs = Date.now()) {
+  if (r.tag === '广告引流') return { kind: 'ad', why: '广告或往站外引流' };
+  if (ABUSE.test(r.text || '')) return { kind: 'abuse', why: '有辱骂或人身攻击' };
+  if (!r.parent_id && !r.answered && NEED_REPLY.includes(r.tag)) {
+    const age = ageDays(r, nowMs);
+    if (r.tag === '想买') return { kind: 'urgent', why: '在问怎么买' };
+    if (r.tag === '负面') return { kind: 'urgent', why: '有不满，先回一句' };
+    if ((r.likes || 0) >= 2) return { kind: 'urgent', why: `${r.likes} 人点赞，大家都想知道` };
+    if (age != null && age >= 2 && ['提问', '求资料'].includes(r.tag)) return { kind: 'urgent', why: `已经等了 ${Math.floor(age)} 天` };
+  }
+  return null;
+}
+// AI 给的优先（它能看出阴阳怪气的恶评）；已经回过的不再算「急需回复」
+export function pickAlert(r, aiAlert, nowMs = Date.now()) {
+  const a = aiAlert && ALERT_KINDS.includes(aiAlert.kind) ? { kind: aiAlert.kind, why: String(aiAlert.why || '').slice(0, 30) } : ruleAlert(r, nowMs);
+  if (!a || (a.kind === 'urgent' && (r.answered || r.parent_id))) return a && a.kind !== 'urgent' ? a : null;
+  return a;
+}
+
 // ---------- 关键词（本地分词，Intl.Segmenter） ----------
 const STOP = new Set(('这个 那个 就是 然后 什么 怎么 可以 一个 没有 我们 你们 他们 自己 还是 但是 因为 所以 如果 已经 现在 真的 觉得 感觉 知道 不是 这样 那么 这么 一下 一些 有点 还有 而且 或者 其实 时候 东西 问题 可能 应该 需要 直接 不会 不能 能不能 可不可以 是不是 有没有 看看 一样 一直 大家 博主 up 老师 视频 表情 哈哈 哈哈哈 哈哈哈哈 啊啊 怎么样 为什么 这种 那种 之前 之后 以后 出来 起来 一点 还有 不错 学习 学到 收藏 厉害 谢谢 感谢 分享 不知道 的话 只是 出个 我也 你的 我的 他的 好的 这些 那些 一次 每次 就行 就好 怎么办 不了 不错 有意思 太好 好像 比较 特别 非常 而已 毕竟 确实 肯定 估计 当然 只能 还能 不用 不要 别人 有人 用了 做了 试试 回去 来了 最让 路上 不过 那句 至少 下边 某一 我去 我想 原来是 看起来 太多 不住 平时 真正 实际 拿去 出差 一条 一期 这期 上期 下期 每天 今天 明天 昨天 刚刚 马上 最近 后面 前面 里面 上面 下面 这里 那里 哪里 一起 一直 总是 其他 别的 很多 好多 所有 任何 只要 可是 不然 然而 虽然 因此 于是 并且 以及 关于 对于 通过 根据 按照 为了 除了 而是 就算 哪怕 难道 简直 居然 竟然 果然 终于 已经 正在 曾经 将要 能够 可能会 应该是 就是说 也就是 这一 那一 某个 各种 有些 一般 相当 十分 稍微 尤其 特别是 甚至 至于 一定 必须 得到 进行 觉得是 感觉是 有点儿 一会 东西 事情 情况 方面 地方 时间 样子 意思').split(' '));
 const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('zh', { granularity: 'word' }) : null;
@@ -441,8 +472,10 @@ ${lines.join('\n')}
  "platforms":{"<平台代码 xhs/bilibili/...>":{"summary":"这个平台的评论区大概在聊什么（40 字内）","traits":["这个平台观众的特点，最多 3 条，每条 20 字内"]}},
  "keywords":[{"word":"关键词（可以用上面的高频词，也可以是你归纳出的主题词）","meaning":"这个词反映出观众的什么需求或情绪（30 字内）"}],
  "inferences":[{"title":"推算出的结论（20 字内）","detail":"依据和推理（60 字内）","action":"建议博主接下来做什么（30 字内）","evidence":["<评论编号>"]}],
- "watch":[{"key":"<评论编号>","why":"为什么值得博主亲自回（20 字内）"}]}
-没有内容的数组就给空数组，不要编。广告引流的评论情绪记 neu，也不要算进夸奖或吐槽。keywords 最多 8 个；inferences 3～5 条，要有具体依据，不要空话；watch 只放认真的提问、求资料、想买、有价值的建议、负面、广告引流，最多 8 条。`;
+ "watch":[{"key":"<评论编号>","why":"为什么值得博主亲自回（20 字内）"}],
+ "alerts":[{"key":"<评论编号>","kind":"<abuse/ad/urgent 之一>","why":"一句话原因（20 字内）"}]}
+没有内容的数组就给空数组，不要编。广告引流的评论情绪记 neu，也不要算进夸奖或吐槽。keywords 最多 8 个；inferences 3～5 条，要有具体依据，不要空话；watch 只放认真的提问、求资料、想买、有价值的建议、负面、广告引流，最多 8 条。
+alerts 是博主最该先处理的评论：abuse=辱骂、人身攻击、恶意引战、造谣（建议屏蔽或删除；正常的批评和吐槽不算）；ad=广告、引流到站外、诈骗（建议删除）；urgent=作者未回、拖久了会流失或发酵的（想买、带着不满的真实问题、很多人点赞的提问、对内容有误解需要澄清），最多 10 条；没有就给空数组。`;
 }
 
 const answeredSet = () => new Set(db.prepare('SELECT platform, parent_id FROM comments WHERE is_author=1 AND parent_id IS NOT NULL').all().map(r => `${r.platform}:${r.parent_id}`));
@@ -483,7 +516,8 @@ export function commentsView() {
   const ads = (r) => r.tag === '广告引流';
   const comments = rows.map(r => ({ key: `${r.platform}:${r.id}`, platform: r.platform, episode: r.episode_id, text: r.text, likes: r.likes || 0, replies: r.replies || 0,
     tag: r.tag, s: r.sentiment, reply: !!r.parent_id, answered: r.answered, time: r.time_text, location: r.location, fresh: !!isNew(r), w: ads(r) ? [] : words(r.text),
-    why: (ai?.watch || []).find(w => w.key === `${r.platform}:${r.id}`)?.why || '' }));
+    why: (ai?.watch || []).find(w => w.key === `${r.platform}:${r.id}`)?.why || '',
+    alert: pickAlert(r, (ai?.alerts || []).find(a => a.key === `${r.platform}:${r.id}`)), age: ageDays(r) }));
   const eps = episodes().filter(e => Date.parse(e.created_at) > since).map(e => {
     const plats = {}; for (const p of c.platforms) if (getTasks(e.id).some(t => t.platform === p && t.url)) plats[p] = { views: views(e.id, p) };
     return { id: e.id, episode: e.episode, name: e.name, created: e.created_at, platforms: plats, ai: ai?.episodes?.[e.id] || null };
@@ -508,6 +542,8 @@ export function commentsDigest() {
   if (v.ai?.overall?.complaints?.length) L.push('吐槽：' + v.ai.overall.complaints.join('；'));
   if (v.ai?.overall?.wants?.length) L.push('想要：' + v.ai.overall.wants.join('；'));
   if (v.ai?.inferences?.length) L.push('', '推算：', ...v.ai.inferences.slice(0, 3).map(i => `· ${i.title}——${i.action || i.detail}`));
+  const al = (k) => cs.filter(c => c.alert?.kind === k);
+  if (al('abuse').length || al('ad').length || al('urgent').length) L.push('', `先处理：恶评 ${al('abuse').length}、广告 ${al('ad').length}、急需回复 ${al('urgent').length}`, ...[...al('abuse'), ...al('ad'), ...al('urgent')].slice(0, 5).map(w => `· [${NAMES[w.platform]}·${{ abuse: '恶评', ad: '广告', urgent: '急需回复' }[w.alert.kind]}] ${w.text.slice(0, 40)}——${w.alert.why}`));
   if (waiting.length) L.push('', '待你回：', ...waiting.slice(0, 5).map(w => `· [${NAMES[w.platform]}·${w.tag}] ${w.text.slice(0, 50)}`));
   return L.join('\n');
 }
