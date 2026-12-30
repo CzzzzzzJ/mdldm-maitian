@@ -155,7 +155,21 @@ function cmpHTML(cur, prev) {
 
 // —— 粉丝 ——
 const latest = (p) => { const d = Object.keys(F[p] || {}).sort(); return d.length ? F[p][d[d.length - 1]] : null; };
-const gainN = (p, n) => { const t = dayStr(new Date()), b = dayStr(new Date(Date.now() - n * 864e5)); return F[p] && F[p][t] != null && F[p][b] != null ? F[p][t] - F[p][b] : null; };
+// 增量基线容错：今日仍要求今天和昨天都有实测；多日窗口优先取 <= 目标日最近一条记录（无更早记录时取窗口内最早一条），避免单日漏采把整个平台踢出合计
+const fanGain = (map, n, now = new Date()) => {
+  if (!map) return null;
+  const ds = Object.keys(map).filter(d => map[d] != null).sort();
+  if (ds.length < 2) return null;
+  const t = dayStr(now), b = dayStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
+  if (n <= 1) return map[t] != null && map[b] != null ? map[t] - map[b] : null;
+  const end = map[t] != null ? t : ds[ds.length - 1];
+  if (end <= b) return null;
+  let base = null;
+  for (let i = ds.length - 1; i >= 0; i--) if (ds[i] <= b) { base = ds[i]; break; }
+  if (!base) base = ds[0];
+  return base < end ? map[end] - map[base] : null;
+};
+const gainN = (p, n) => fanGain(F[p], n);
 const netOn = (p, d) => { const prev = dayStr(new Date(new Date(d + 'T12:00').getTime() - 864e5)); return F[p] && F[p][d] != null && F[p][prev] != null ? F[p][d] - F[p][prev] : null; };
 const gp = (label, v) => v == null ? '' : `<span class="gpill">${label}<b class="${v < 0 ? 'neg' : ''}">${sgn(v)}</b></span>`;
 
@@ -164,8 +178,8 @@ function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(Math.max(v, 1
 function drawFans(el, days, marks) {
   const w = el.clientWidth, h = el.clientHeight; if (w < 60 || h < 60) return;
   const L = 40, R = 56, T = 22, B = 20, n = days.length, pw = w - L - R, ph = h - T - B, band = pw / Math.max(n - 1, 1);
-  // 每个平台取「最近一次记录值」逐步向前补齐；完全没记录的平台不画
-  const series = FANP.map(p => { const arr = []; let last = null; for (const d of days) { const v = F[p] && F[p][d]; if (v != null) last = v; arr.push(last); } return { p, arr }; }).filter(s => s.arr.some(v => v != null));
+  // 每个平台取「最近一次记录值」逐步向前补齐（含窗口起点之前的最近记录）；完全没记录的平台不画
+  const series = FANP.map(p => { const map = F[p] || {}, arr = []; let last = null; for (const k of Object.keys(map).sort()) if (k < days[0] && map[k] != null) last = Math.max(0, map[k]); for (const d of days) { const v = map[d]; if (v != null) last = Math.max(0, v); arr.push(last); } return { p, arr }; }).filter(s => s.arr.some(v => v != null));
   if (!series.length) { el.innerHTML = '<div class="empty" style="position:absolute;inset:0">还没有粉丝记录</div>'; return; }
   const tot = days.map((_, i) => series.reduce((s, x) => s + (x.arr[i] || 0), 0));
   const top = niceMax(Math.max(...tot, 1));
