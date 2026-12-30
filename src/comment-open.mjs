@@ -33,7 +33,7 @@ async function loadNav() {
 export async function openComment(key, { reply = false, log = console.log } = {}) {
   const t = commentTarget(key);
   const nav = await loadNav();
-  const plan = nav.commentNavPlan(t.platform, { commentId: t.id, parentId: t.parentId, workUrl: t.workUrl, channelsKey: t.channelsKey, reply, color: reply ? '#ff9f0a' : '#ff3b4f' });
+  const plan = nav.commentNavPlan(t.platform, { commentId: t.id, parentId: t.parentId, workUrl: t.workUrl, channelsKey: t.channelsKey, text: t.text, reply, color: reply ? '#ff9f0a' : '#ff3b4f' });
   const drv = await import('./driver.mjs');
   await drv.ensure();
   const tab = await drv.openTab(plan.url);
