@@ -694,7 +694,7 @@ try {
   }
   else if (cmd === 'comment-open') {   // hub comment-open <平台:评论编号> [--reply]：在专用 Chrome 打开后台评论管理并定位这条评论（只打开，不填字、不发送）
     const { openComment } = await import('./comment-open.mjs');
-    const r = await openComment(args[1], { reply: args.includes('--reply'), log: console.log });
+    const r = await openComment(args[1], { reply: args.includes('--reply'), log: console.log, watch: false });
     if (r.error) process.exitCode = 1;
   }
   else if (cmd === 'daemon') await daemon();
