@@ -568,6 +568,12 @@ button.cm-more{border:0;border-top:1px dashed var(--line2);background:none;font:
 .cm-mbox label>span,.cm-mf>span{display:block;font-size:13px;font-weight:600;margin-bottom:6px}.cm-mbox label>span i{font-style:normal;font-weight:400;color:var(--t3);margin-left:4px}
 .cm-mbox textarea{width:100%;box-sizing:border-box;border:0;background:var(--bg);border-radius:12px;padding:10px 12px;font:inherit;font-size:13px;line-height:1.55;resize:vertical}.cm-mbox textarea:focus{outline:2px solid var(--accent)}
 .cm-mf small{display:block;font-size:12px;color:var(--t3);margin-top:6px}
-.cm-pls{display:flex;flex-wrap:wrap;gap:6px}.cm-pl{display:inline-flex;align-items:center;gap:6px;font-size:13px;background:var(--bg);border-radius:999px;padding:5px 12px 5px 6px;cursor:pointer}.cm-pl input{display:none}.cm-pl .plogo,.cm-pl img,.cm-pl svg{width:18px;height:18px}.cm-pl:has(input:checked){background:#e8f1ff;box-shadow:inset 0 0 0 1.5px var(--accent)}
+.cm-pls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cm-mbox label.cm-pl{position:relative;display:flex;align-items:center;gap:8px;height:38px;box-sizing:border-box;padding:0 12px 0 9px;border-radius:12px;background:var(--bg);font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background .15s,box-shadow .15s}
+.cm-mbox label.cm-pl>.lg{--s:20px;display:inline-flex;margin:0;flex:none}.cm-mbox label.cm-pl>.lg img,.cm-mbox label.cm-pl>.lg svg{width:100%;height:100%}
+.cm-pl input{position:absolute;opacity:0;pointer-events:none}
+.cm-pl::after{content:'';margin-left:auto;width:14px;height:14px;flex:none;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--line2)}
+.cm-pl:has(input:checked){background:#eaf2ff;box-shadow:inset 0 0 0 1.5px var(--accent)}
+.cm-pl:has(input:checked)::after{box-shadow:none;background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/9px no-repeat}
 .cm-nseg{display:inline-flex;background:var(--bg);border-radius:999px;padding:3px}.cm-nseg label{cursor:pointer}.cm-nseg input{display:none}.cm-nseg b{display:block;padding:5px 16px;border-radius:999px;font-size:13px}.cm-nseg input:checked+b{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12)}
 .cm-mfoot{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}
