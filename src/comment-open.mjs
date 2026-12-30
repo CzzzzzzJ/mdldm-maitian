@@ -7,7 +7,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { db, getTasks, getEpisode, NAMES } from './db.mjs';
 import { pluginDir, pluginInfo } from './plugin.mjs';
-import { channelsKey, draftFor, makeDraft, markDeleted, markReplied } from './comments.mjs';
+import { channelsKey, draftsFor, makeDrafts, markDeleted, markReplied } from './comments.mjs';
 import { COMMENT_KEY } from './comment-key.mjs';
 export { COMMENT_KEY };
 
@@ -35,12 +35,14 @@ const tabs = new Map();   // 平台 → 上次评论直达开的标签页（同�
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const origin = (u) => { try { return new URL(u).origin + new URL(u).pathname; } catch { return ''; } };
 
-export async function openComment(key, { reply = false, log = () => {}, watch = true } = {}) {
+export async function openComment(key, { reply = false, draft = null, log = () => {}, watch = true } = {}) {
   const T0 = Date.now(), ms = () => Date.now() - T0;
   const t = commentTarget(key);
   const nav = await loadNav();
-  const draft = reply ? draftFor(t.platform, t.id) : '';
-  const plan = nav.commentNavPlan(t.platform, { commentId: t.id, parentId: t.parentId, workUrl: t.workUrl, channelsKey: t.channelsKey, text: t.text, draft, reply, color: reply ? '#ff9f0a' : '#ff3b4f' });
+  // draft：用户在麦田里选的那条（'' = 空着打开）；没选就用第一条推荐
+  const drafts = reply ? draftsFor(t.platform, t.id) : [];
+  const chosen = !reply ? '' : typeof draft === 'string' ? draft.slice(0, 300) : (drafts[0] || {}).text || '';
+  const plan = nav.commentNavPlan(t.platform, { commentId: t.id, parentId: t.parentId, workUrl: t.workUrl, channelsKey: t.channelsKey, text: t.text, draft: chosen, drafts, reply, color: reply ? '#ff9f0a' : '#ff3b4f' });
   const drv = await import('./driver.mjs');
   await drv.ensure();
   // 复用：抖音、视频号已经停在评论管理页就不刷新，直接换作品；其他平台在原页面里跳到新地址
@@ -64,7 +66,7 @@ export async function openComment(key, { reply = false, log = () => {}, watch = 
   if (watch) watchTab(drv, nav, tab, key, t);
   // 没提前拟好推荐回复：现拟，拟好时输入框还空着就放进去
   let drafting = false;
-  if (plan.reply && r.replyOpened && !r.filled) { drafting = true; makeDraft(t.platform, t.id).then(d => d && drv.evaluate(tab, nav.commentNavFill(t.id, d), 3000)).catch(() => {}); }
+  if (plan.reply && r.replyOpened && !r.filled && !drafts.length && draft === null) { drafting = true; makeDrafts(t.platform, t.id).then(d => d[0] && drv.evaluate(tab, nav.commentNavFill(t.id, d[0].text), 3000)).catch(() => {}); }
   const msg = r.noReply ? '小红书后台不能回复，去 App 里回'
     : r.filled ? '推荐回复已填好' : drafting ? '正在拟推荐回复…' : r.replyOpened ? '回复框已打开' : '已定位';
   const m = `${NAMES[t.platform]}：${msg}`; log(m);
